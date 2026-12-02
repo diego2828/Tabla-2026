@@ -126,13 +126,75 @@ async function enterApp(role) {
         });
     }
 
+    // Se entra a Inicio (el asado), salvo que el enlace pida una tabla o una vista.
+    // Inicio se muestra enseguida (título y botón); la escena llega con los datos.
+    const startHome = !location.hash || location.hash === `#${HOME_HASH}`;
+    if (startHome) showHome(true);
     await loadAndRenderAll();
     observeReveals();
-    // la portada se fue con el foco adentro: el foco pasa al título de la pantalla
-    const title = document.getElementById('pageTitle');
+    if (startHome) showHome(true, { write: false });
+    else showHome(false, { write: false });
+    // el login se fue con el foco adentro: el foco pasa al título de la pantalla
+    const title = document.getElementById(startHome ? 'homeTitle' : 'pageTitle');
     title.tabIndex = -1;
     title.focus({ preventScroll: true });
     if (typeof refreshProposals === 'function') refreshProposals();
+}
+
+// ===================================
+// Inicio / Tablas: las dos vistas de la topbar
+// ===================================
+
+const HOME_HASH = 'inicio';
+let homeOn = false;
+let homeDrawnFor = null;
+
+// Las caras de la escena salen de lo ya cargado: en orden de antigüedad, con su
+// color de siempre; los expulsados van detrás del cerco.
+function homeFaces() {
+    return (db?.participants || []).slice()
+        .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)) || a.name.localeCompare(b.name))
+        .map(p => ({ name: p.name, photo_url: p.photo_url, expelled: isExpelled(p), hue: hueByPlayer.get(p.id) || 'var(--faint)' }));
+}
+
+function showHome(on, { write = true } = {}) {
+    homeOn = on;
+    document.body.dataset.view = on ? 'inicio' : 'tablas';
+    const home = document.getElementById('homeView');
+    document.body.classList.toggle('is-home', on);
+    home.hidden = !on;
+    // el título visible es siempre el primer h1 del documento: Inicio va antes
+    // del contenido cuando se ve y después cuando no (es fijo: no se mueve en pantalla)
+    const canvas = document.querySelector('main.canvas');
+    if (on) canvas.before(home); else canvas.after(home);
+    document.getElementById('navHome').setAttribute('aria-pressed', String(on));
+    document.getElementById('navTables').setAttribute('aria-pressed', String(!on));
+    if (on) {
+        if (document.body.classList.contains('is-proposals')) {
+            document.body.classList.remove('is-proposals');
+            document.getElementById('proposalsView').hidden = true;
+            document.getElementById('btnProposalsBack').hidden = true;
+        }
+        // se dibuja de nuevo solo si cambiaron los datos (poses nuevas en cada entrada)
+        if (db?.participants.length && homeDrawnFor !== db) { homeDrawnFor = db; drawHomeScene(homeFaces()); }
+        document.title = 'Inicio · Tabla Cavani y el taburete';
+        if (write) history.replaceState(null, '', `#${HOME_HASH}`);
+        window.scrollTo(0, 0);
+    } else if (write) {
+        writeSeasonHash();
+        applySeasonView();
+    }
+}
+
+function goTables() {
+    if (!homeOn) return;
+    showHome(false);
+    rankingDrawn = false;
+    raceDrawn = false;
+    renderAll();
+    const title = document.getElementById('pageTitle');
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
 }
 
 // Volver a la portada recarga la página: no queda nada de la tabla en memoria
@@ -2703,8 +2765,11 @@ function showNotification(message) {
 // ===================================
 
 function initializeEventListeners() {
-    // La cuenta
+    // La cuenta y las dos vistas
     document.getElementById('btnLogout').addEventListener('click', logout);
+    document.getElementById('navHome').addEventListener('click', () => { if (!homeOn) showHome(true); });
+    document.getElementById('navTables').addEventListener('click', goTables);
+    document.getElementById('btnHomeTables').addEventListener('click', goTables);
 
     // Action buttons
     document.getElementById('btnAddParticipant').addEventListener('click', showAddParticipantModal);
@@ -2762,6 +2827,8 @@ function initializeEventListeners() {
     // Volver atrás con el navegador entre tablas
     window.addEventListener('hashchange', () => {
         if (!appRole) return;
+        if (location.hash === `#${HOME_HASH}`) { showHome(true, { write: false }); return; }
+        if (homeOn) showHome(false, { write: false });
         const before = currentSeasonId;
         const beforeView = currentView;
         currentSeasonId = null;

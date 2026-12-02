@@ -1,0 +1,493 @@
+/* ===================================================================
+   LA CUENTA Y LAS PROPUESTAS
+   Pantalla de trabajo (true-black flat, igual que el resto): elevación por
+   luz, primario por inversión, color solo en los datos. El detalle de una
+   propuesta se muestra como va a quedar el acta, con los componentes de
+   siempre (.event-participants, .kpi-row, .import-issue).
+   =================================================================== */
+
+:root {
+    --pill-positive-bg: #172a1d;
+    --pill-positive-ink: #3fc07a;
+    --pill-negative-bg: rgba(229, 86, 111, 0.12);  /* = .import-issue.is-error */
+    --pill-negative-ink: #f08a9c;
+}
+
+/* ---------- la topbar según la cuenta ---------- */
+
+.account-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: var(--radius-control);
+    background: var(--pill-neutral-bg);
+    color: var(--muted);
+    font-size: var(--fs-small);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.btn-topbar {
+    height: 32px;
+    padding: 0 12px;
+    gap: 8px;
+}
+
+.topbar-right {
+    gap: 10px;
+}
+
+.count-badge {
+    display: inline-grid;
+    place-items: center;
+    height: 20px;
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: var(--radius-control);
+    background: var(--text);
+    color: #000;
+    font-size: var(--fs-small);
+    font-weight: 600;
+    line-height: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .count-badge.is-pop { animation: badge-pop 180ms var(--ease-out); }
+}
+
+@keyframes badge-pop {
+    from { transform: scale(1.15); }
+    to { transform: none; }
+}
+
+@media (max-width: 640px) {
+    .topbar-right { gap: 6px; }
+    .btn-topbar { padding: 0 10px; font-size: var(--fs-cell); }
+    .account-chip { padding: 0 8px; }
+}
+
+@media (max-width: 400px) {
+    /* en los celus más angostos el nombre del sitio se acorta antes que los botones */
+    .wordmark { min-width: 0; flex: 1 1 auto; }
+}
+
+/* ---------- avisos dentro de los formularios ---------- */
+
+.modal-issue {
+    margin-top: 14px;
+}
+
+.field-help {
+    margin-top: 6px;
+    font-size: var(--fs-small);
+    color: var(--faint);
+}
+
+.field-help.is-error {
+    color: var(--pill-negative-ink);
+}
+
+/* ---------- el aviso al procurador después de mandar ---------- */
+
+.notice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: -8px 0 var(--gap);
+    padding: 12px 16px;
+    border-radius: 10px;
+    background: var(--surface);
+    font-size: var(--fs-body);
+}
+
+.notice p {
+    flex: 1 1 260px;
+}
+
+.notice-close {
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--muted);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.notice-close:hover {
+    background: var(--raised);
+    color: var(--text);
+}
+
+/* ---------- la vista de propuestas ---------- */
+
+/* en la vista, lo de la tabla se guarda: es otra pantalla del mismo shell */
+body.is-proposals .season-bar,
+body.is-proposals #seasonActions,
+body.is-proposals #proposalNotice,
+body.is-proposals #viewBar,
+body.is-proposals #stakeSection,
+body.is-proposals #raceSection,
+body.is-proposals .grid-main,
+body.is-proposals #trophySection,
+body.is-proposals #seasonsSection,
+body.is-proposals #actasSection,
+body.is-proposals #forecastView,
+body.is-proposals #cardsView,
+body.is-proposals #trophyRoom,
+body.is-proposals #wallView {
+    display: none !important;
+}
+
+.proposals-back {
+    display: flex;
+    margin: 0 0 14px -10px;
+}
+
+.proposals-tabs {
+    margin-bottom: 18px;
+}
+
+.proposals-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 384fr) minmax(0, 722fr);
+    gap: var(--gap);
+    align-items: start;
+}
+
+.proposals-list-card {
+    padding: 10px;
+}
+
+/* dentro de la grilla manda el gap, no el margen de .card + .card */
+.proposals-grid > .card {
+    margin-top: 0;
+}
+
+.proposals-tabs .view-tab {
+    white-space: nowrap;
+}
+
+.proposals-status:empty {
+    display: none;
+}
+
+.proposals-status {
+    margin: 6px 8px 10px;
+    font-size: var(--fs-cell);
+    color: var(--muted);
+}
+
+.proposals-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.proposal-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-height: var(--row-height);
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+    transition: background var(--t-hover) ease, opacity var(--t-ui) var(--ease-out), height var(--t-ui) var(--ease-out), padding var(--t-ui) var(--ease-out);
+}
+
+.proposal-row.has-lead {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.proposal-row:hover {
+    background: #1a1714;
+}
+
+.proposal-row[aria-current="true"] {
+    background: var(--raised);
+}
+
+.proposal-row:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: -2px;
+    border-radius: 10px;
+}
+
+.proposal-row.is-leaving {
+    opacity: 0;
+    height: 0 !important;
+    min-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.proposal-row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.proposal-row-name {
+    font-size: var(--fs-section);
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.proposal-row-meta,
+.proposal-when {
+    font-size: var(--fs-cell);
+    color: var(--faint);
+}
+
+.proposal-when {
+    font-size: var(--fs-small);
+    white-space: nowrap;
+}
+
+.proposals-more {
+    align-self: flex-start;
+    margin: 6px 4px;
+}
+
+.proposals-empty {
+    padding: 18px 14px;
+    font-size: var(--fs-body);
+    color: var(--muted);
+}
+
+.proposals-empty .btn {
+    margin: 8px 0 0 -10px;
+}
+
+/* carga: barras planas del tamaño real, sin brillo */
+.proposal-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.proposal-skeleton i {
+    display: block;
+    height: var(--row-height);
+    border-radius: 10px;
+    background: var(--raised);
+}
+
+/* ---------- el detalle ---------- */
+
+.proposal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.proposal-head h2 {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.proposal-meta {
+    margin-top: 6px;
+    font-size: var(--fs-cell);
+    color: var(--faint);
+}
+
+.proposal-section {
+    margin: 24px 0 12px;
+}
+
+.proposal-lead {
+    margin-top: 18px;
+    font-size: var(--fs-section);
+}
+
+.proposal-quiet {
+    font-size: var(--fs-body);
+    color: var(--muted);
+}
+
+.impact-row dt {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text);
+}
+
+.impact-row dd {
+    white-space: nowrap;
+}
+
+.impact-delta {
+    margin-left: 10px;
+    color: var(--muted);
+}
+
+.impact-last {
+    margin-top: 12px;
+    font-size: var(--fs-body);
+    color: var(--muted);
+}
+
+.impact-last.is-ember {
+    color: var(--ember);
+}
+
+.proposal-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 18px;
+}
+
+.proposal-error .btn-small {
+    flex: none;
+    color: var(--pill-negative-ink);
+}
+
+.proposal-review {
+    margin-top: 22px;
+    font-size: var(--fs-body);
+    color: var(--muted);
+}
+
+.proposal-said {
+    margin-top: 12px;
+    padding: 14px;
+    border-radius: 10px;
+    background: var(--raised);
+    font-size: var(--fs-body);
+    color: var(--text);
+}
+
+.proposal-said-label {
+    margin-bottom: 4px;
+    font-size: var(--fs-small);
+    color: var(--faint);
+}
+
+.proposal-detail > .btn-small[data-action="goto"] {
+    margin: 12px 0 0 -10px;
+}
+
+.proposal-actions {
+    margin-top: 18px;
+}
+
+.proposals-back-list {
+    display: none;
+}
+
+/* el estado: pendiente, aprobada, rechazada */
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: var(--radius-control);
+    background: var(--pill-neutral-bg);
+    color: var(--text);
+    font-size: var(--fs-small);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.status-pill.is-approved {
+    background: var(--pill-positive-bg);
+    color: var(--pill-positive-ink);
+}
+
+.status-pill.is-rejected {
+    background: var(--pill-negative-bg);
+    color: var(--pill-negative-ink);
+}
+
+/* "Ver en la tabla": el acta destella un segundo */
+.event-card.is-flash {
+    background: var(--raised);
+    transition: background 1s var(--ease-out);
+}
+
+/* ---------- celu: un panel a la vez ---------- */
+
+@media (max-width: 860px) {
+    .proposals-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .proposals-view.is-detail .proposals-list-card,
+    .proposals-view.is-detail .proposals-tabs {
+        display: none;
+    }
+
+    .proposals-tabs {
+        display: flex;
+    }
+
+    .proposals-tabs .view-tab {
+        flex: 1 1 auto;
+        padding: 0 10px;
+    }
+
+    body.is-proposals:has(.proposals-view.is-detail) .titlerow {
+        display: none;
+    }
+
+    .proposals-view:not(.is-detail) .proposal-detail {
+        display: none;
+    }
+
+    .proposals-view.is-detail .proposals-back-list {
+        display: inline-flex;
+        margin: -4px 0 12px -10px;
+    }
+
+    .proposal-actions {
+        flex-direction: column;
+    }
+
+    .proposal-actions .btn {
+        width: 100%;
+        height: 44px;
+    }
+
+    .proposal-actions .btn-primary {
+        order: -1;
+    }
+
+    .proposal-row {
+        min-height: 64px;
+    }
+}
+
+/* 320 px: las tres pestañas entran sin scroll lateral */
+@media (max-width: 400px) {
+    .proposals-tabs {
+        gap: 0;
+    }
+
+    .proposals-tabs .view-tab {
+        min-width: 0;
+        padding: 0 6px;
+        font-size: var(--fs-cell);
+    }
+}

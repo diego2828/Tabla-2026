@@ -182,8 +182,10 @@ function simulateStory(inp, rng = Math.random) {
 // Los datos de la tabla que se mira
 // ===================================
 
-function forecastData(seasonId = currentSeasonId) {
-    const players = seasonParticipants(seasonId);
+// Por defecto, solo los que pelean el premio: un expulsado no tiene chances
+// ni trofeos en la tabla de su expulsión. Las cartas piden a todos (withOut).
+function forecastData(seasonId = currentSeasonId, { withOut = false } = {}) {
+    const players = withOut ? seasonParticipants(seasonId) : seasonContenders(seasonId);
     const eventsAsc = seasonEvents(seasonId).slice().reverse();
     const byEvent = new Map();
     seasonScores(seasonId).forEach(s => {
@@ -195,7 +197,7 @@ function forecastData(seasonId = currentSeasonId) {
 
 const forecastAvailable = () => !isGlobal() && !seasonClosed()
     && seasonEvents(currentSeasonId).length >= MIN_EVENTS
-    && seasonParticipants(currentSeasonId).length >= 2;
+    && seasonContenders(currentSeasonId).length >= 2;
 
 const storiesAvailable = () => !isGlobal() && seasonEvents(currentSeasonId).length >= MIN_EVENTS;
 
@@ -275,8 +277,8 @@ function renderForecastView() {
     const view = document.getElementById('forecastView');
     if (!bar || !view) return;
 
-    // la sala de trofeos tiene su propia pantalla
-    if (currentView === 'trofeos') {
+    // la sala de trofeos y el muro tienen su propia pantalla
+    if (currentView === 'trofeos' || currentView === 'muro') {
         bar.hidden = true;
         view.hidden = true;
         document.body.classList.remove('is-forecast');
@@ -719,8 +721,11 @@ function renderMethod(f) {
 const stories = { slides: [], index: 0, paused: false };
 
 // Las cuentas del año de una tabla: las usan las historias y los trofeos.
-function seasonFacts(seasonId = currentSeasonId) {
-    const { players, eventsAsc, byEvent } = forecastData(seasonId);
+function seasonFacts(seasonId = currentSeasonId, { withOut = false } = {}) {
+    const { players, eventsAsc, byEvent } = forecastData(seasonId, { withOut });
+    // el puesto se cuenta solo entre los que pelean; el expulsado no tiene puesto
+    const out = players.map(p => isOutIn(p, seasonId));
+    const rankOf = (i, totals) => 1 + totals.filter((t, j) => !out[j] && t > totals[i]).length;
     const n = players.length;
     const N = eventsAsc.length;
     const scoreOf = (ev, p) => byEvent.get(ev.id)?.get(p.id) ?? 0;
@@ -743,10 +748,10 @@ function seasonFacts(seasonId = currentSeasonId) {
     eventsAsc.forEach((ev, k) => {
         players.forEach((p, i) => { totals[i] += scoreOf(ev, p); });
         if (k >= 4) players.forEach((_, i) => {
-            worst[i] = Math.max(worst[i], 1 + totals.filter(t => t > totals[i]).length);
+            if (!out[i]) worst[i] = Math.max(worst[i], rankOf(i, totals));
         });
     });
-    const finalPos = players.map((_, i) => 1 + totals.filter(t => t > totals[i]).length);
+    const finalPos = players.map((_, i) => out[i] ? null : rankOf(i, totals));
 
     const byMonth = new Map();
     eventsAsc.forEach(ev => { const m = parseLocalDate(ev.date).getMonth(); byMonth.set(m, (byMonth.get(m) || 0) + 1); });
@@ -755,7 +760,7 @@ function seasonFacts(seasonId = currentSeasonId) {
         ev, went: players.filter(p => scoreOf(ev, p) > 0).length, big: (ev.total_points_disputed || 0) >= 3
     })).sort((a, b) => b.went - a.went || b.big - a.big || String(b.ev.date).localeCompare(String(a.ev.date)))[0];
 
-    return { players, eventsAsc, n, N, stats, totals, worst, finalPos, byMonth, party };
+    return { players, eventsAsc, n, N, stats, totals, worst, finalPos, byMonth, party, out };
 }
 
 function leaders(list, value) {

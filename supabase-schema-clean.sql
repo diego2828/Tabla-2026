@@ -1,3 +1,20 @@
+-- ###################################################################
+-- ##  ¡ATENCIÓN! SQL VIEJO                                          ##
+-- ##                                                               ##
+-- ##  Si ya corriste supabase-roles.sql (login obligatorio y tres   ##
+-- ##  cuentas), correr ESTE archivo vuelve a ABRIR los permisos:    ##
+-- ##  lectura sin sesión y/o escritura para cualquier cuenta.       ##
+-- ##  Además BORRA las tablas y todos sus datos.                   ##
+-- ##  Si lo corrés igual, después corré supabase-roles.sql OTRA VEZ.##
+-- ###################################################################
+DO $$
+BEGIN
+    IF to_regclass('public.app_roles') IS NOT NULL THEN
+        RAISE WARNING 'Este SQL viejo reabre permisos que cerró supabase-roles.sql. Al terminar, corré supabase-roles.sql otra vez.';
+    END IF;
+END
+$$;
+
 -- ===================================
 -- LIMPIAR Y RECREAR TODO
 -- ===================================

@@ -3,28 +3,77 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="description"
         content="Tabla Cavani y el taburete 2026. El último de la tabla al 21 de diciembre paga la comida de fin de año.">
     <title>Tabla Cavani y el taburete · Temporada 2026</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css">
-    <link rel="stylesheet" href="pronostico.css">
-    <link rel="stylesheet" href="trofeos.css">
-    <link rel="stylesheet" href="cartas.css">
+    <link rel="stylesheet" href="styles.css?v=20261202">
+    <link rel="stylesheet" href="pronostico.css?v=20261202">
+    <link rel="stylesheet" href="trofeos.css?v=20261202">
+    <link rel="stylesheet" href="cartas.css?v=20261202">
+    <link rel="stylesheet" href="muro.css?v=20261202">
+    <link rel="stylesheet" href="propuestas.css?v=20261202">
+    <link rel="stylesheet" href="landing.css?v=20261202">
     <script>document.documentElement.classList.add('js')</script>
 </head>
 
-<body>
+<body class="is-gated">
+    <!-- Mientras se mira si ya había sesión: solo el piso; si tarda, la parrilla prendiéndose -->
+    <div class="boot" id="boot" role="status" hidden>
+        <svg class="grill-loader" viewBox="0 0 48 24" aria-hidden="true">
+            <rect x="0" y="2" width="48" height="5" rx="2.5"/>
+            <rect x="0" y="10" width="48" height="5" rx="2.5"/>
+            <rect x="0" y="18" width="48" height="5" rx="2.5"/>
+        </svg>
+        <span>Prendiendo el fuego…</span>
+    </div>
+
+    <!-- La portada: sin sesión con rol, es lo único que se ve (landing.js) -->
+    <main class="landing" id="landing" hidden>
+        <section class="gate" aria-labelledby="gateTitle">
+            <h1 class="title" id="gateTitle">Tabla Cavani<br class="br"> y el taburete</h1>
+            <p class="lede">La tabla del grupo. El último al 21 de diciembre paga el asado.</p>
+            <form class="login" id="loginForm" novalidate>
+                <label for="loginKey" id="keyLabel">Clave del grupo</label>
+                <div class="login-row">
+                    <input class="key" id="loginKey" type="password" autocomplete="current-password"
+                        aria-describedby="loginMsg" required>
+                    <button class="enter" id="loginEnter" type="submit">Entrar</button>
+                </div>
+                <p class="msg" id="loginMsg" role="status" aria-live="polite"></p>
+                <div class="account">
+                    <button type="button" class="linkish" id="loginOther" aria-expanded="false" aria-controls="loginWho">Entrar con otra cuenta</button>
+                    <fieldset class="who" id="loginWho" hidden>
+                        <legend>Cuenta</legend>
+                        <label><input type="radio" name="who" value="grupo" checked><span>Grupo</span></label>
+                        <label><input type="radio" name="who" value="escribano"><span>Escribano</span></label>
+                        <label><input type="radio" name="who" value="procurador"><span>Procurador</span></label>
+                    </fieldset>
+                </div>
+            </form>
+        </section>
+        <div class="scene-wrap" aria-hidden="true">
+            <svg class="scene scene-land" id="sceneLand" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice"></svg>
+            <svg class="scene scene-port" id="scenePort" viewBox="0 0 900 1100" preserveAspectRatio="xMidYMax slice"></svg>
+        </div>
+        <button type="button" class="pause" id="landingPause" aria-pressed="false">Pausar el asado</button>
+    </main>
+
     <!-- Top bar -->
     <header class="topbar">
         <div class="shell topbar-inner">
             <span class="wordmark">Tabla Cavani y el taburete</span>
             <div class="topbar-right">
                 <span class="scope" id="scopeLabel">Tabla 2026</span>
-                <button id="btnLoginEscribano" class="btn btn-ghost">Entrar</button>
+                <span class="account-chip" id="accountChip" aria-label="Cuenta">—</span>
+                <button type="button" id="btnProposals" class="btn btn-ghost btn-topbar" hidden>
+                    <span id="btnProposalsLabel">Propuestas</span>
+                    <span class="count-badge num" id="proposalsBadge" hidden></span>
+                </button>
+                <button type="button" id="btnLogout" class="btn btn-ghost btn-topbar">Salir</button>
             </div>
         </div>
     </header>
@@ -46,20 +95,28 @@
             <!-- Title row -->
             <div class="titlerow">
                 <div class="titlerow-text">
+                    <button type="button" class="btn btn-small proposals-back" id="btnProposalsBack" hidden>← Volver a la tabla</button>
                     <h1 class="page-title" id="pageTitle">Tabla 2026</h1>
                     <p class="page-sub" id="pageFinding">Cargando la tabla…</p>
                 </div>
                 <div class="action-buttons" id="seasonActions">
-                    <button id="btnAddParticipant" class="btn btn-ghost" disabled title="Solo el escribano">
+                    <button id="btnAddParticipant" class="btn btn-ghost" hidden>
                         Participante
                     </button>
                     <button id="btnExportExcel" class="btn btn-ghost" title="Bajar esta tabla en Excel">
                         Exportar
                     </button>
-                    <button id="btnAddEvent" class="btn btn-primary" disabled title="Solo el escribano">
+                    <button id="btnAddEvent" class="btn btn-primary" hidden>
                         Nueva juntada
                     </button>
                 </div>
+            </div>
+
+            <!-- El aviso al procurador después de mandar una propuesta -->
+            <div class="notice" id="proposalNotice" role="status" hidden>
+                <p id="proposalNoticeText">Mandada. Queda pendiente hasta que el escribano la firme.</p>
+                <button type="button" class="btn btn-small" id="btnNoticeMine">Ver mis propuestas</button>
+                <button type="button" class="notice-close" id="btnNoticeClose" aria-label="Cerrar el aviso">&times;</button>
             </div>
 
             <!-- La tabla o el pronóstico; y el año contado en historias -->
@@ -310,6 +367,35 @@
                 </section>
             </div>
 
+            <!-- El muro de la vergüenza: los expulsados (muro.js) -->
+            <div class="wall-view" id="wallView" hidden>
+                <section class="card wall-card" aria-labelledby="wallHeading">
+                    <h2 class="visually-hidden" id="wallHeading">Los expulsados</h2>
+                    <div class="picado" id="wallPicado" aria-hidden="true"></div>
+                    <div class="wall-list" id="wallList"></div>
+                    <div class="wall-foot">
+                        <button type="button" class="btn btn-small" id="btnWallSound" aria-pressed="false">Activar el sonido</button>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Las propuestas del procurador: el escribano las firma, el procurador las sigue (propuestas.js) -->
+            <div class="proposals-view" id="proposalsView" hidden>
+                <div class="view-switch proposals-tabs" id="proposalsTabs" role="group" aria-label="Qué propuestas mirar">
+                    <button type="button" class="view-tab" data-status="pending" aria-pressed="true">Pendientes <span class="num" id="pendingCount"></span></button>
+                    <button type="button" class="view-tab" data-status="approved" aria-pressed="false">Aprobadas</button>
+                    <button type="button" class="view-tab" data-status="rejected" aria-pressed="false">Rechazadas</button>
+                </div>
+                <div class="proposals-grid">
+                    <section class="card proposals-list-card" aria-labelledby="proposalsListHeading">
+                        <h2 class="visually-hidden" id="proposalsListHeading">Lista de propuestas</h2>
+                        <p class="proposals-status" id="proposalsStatus" role="status" aria-live="polite"></p>
+                        <div class="proposals-list" id="proposalsList"></div>
+                    </section>
+                    <section class="card proposal-detail" id="proposalDetail" aria-labelledby="proposalDetailTitle" hidden></section>
+                </div>
+            </div>
+
         </div>
     </main>
 
@@ -355,23 +441,6 @@
 
             <dl class="player-stats" id="playerStats"></dl>
             <p class="player-verdict" id="playerVerdict">—</p>
-        </div>
-    </div>
-
-    <!-- Login Modal -->
-    <div id="passwordModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
-        <div class="modal-content">
-            <h3 class="modal-title" id="loginTitle">Entrar como escribano</h3>
-            <p class="modal-text">Solo el escribano carga actas. Ingresá el PIN de 6 dígitos.</p>
-            <div class="form-group">
-                <label for="pinInput">PIN</label>
-                <input type="password" id="pinInput" class="input-field pin-input" placeholder="------" maxlength="6"
-                    inputmode="numeric" pattern="[0-9]*" autocomplete="off">
-            </div>
-            <div class="modal-actions">
-                <button id="btnPasswordCancel" class="btn btn-ghost">Cancelar</button>
-                <button id="btnPasswordSubmit" class="btn btn-primary">Entrar</button>
-            </div>
         </div>
     </div>
 
@@ -450,14 +519,17 @@
     <div id="addParticipantModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="participantTitle">
         <div class="modal-content">
             <h3 class="modal-title" id="participantTitle">Agregar participante</h3>
+            <p class="modal-text" id="participantProposeNote" hidden>El escribano la revisa antes de que cuente en la tabla.</p>
             <div class="form-group">
                 <label for="participantName">Nombre</label>
-                <input type="text" id="participantName" class="input-field" placeholder="Juan">
+                <input type="text" id="participantName" class="input-field" placeholder="Juan" maxlength="80">
             </div>
+            <p class="import-issue is-warn modal-issue" id="participantDupe" hidden></p>
             <div class="form-group">
                 <label for="startingPoints">Puntos iniciales en esta tabla</label>
                 <input type="number" id="startingPoints" class="input-field" value="0">
             </div>
+            <p class="import-issue is-error modal-issue" id="participantError" role="alert" hidden></p>
             <div class="modal-actions">
                 <button id="btnCancelParticipant" class="btn btn-ghost">Cancelar</button>
                 <button id="btnSaveParticipant" class="btn btn-primary">Guardar</button>
@@ -469,6 +541,7 @@
     <div id="addEventModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
         <div class="modal-content modal-large">
             <h3 class="modal-title" id="eventTitle">Nueva juntada</h3>
+            <p class="modal-text" id="eventProposeNote" hidden>El escribano la revisa antes de que cuente en la tabla.</p>
             <div class="form-row">
                 <div class="form-group">
                     <label for="eventName">Nombre de la juntada</label>
@@ -489,6 +562,7 @@
                     <!-- Dynamically populated -->
                 </div>
             </div>
+            <p class="import-issue is-error modal-issue" id="eventError" role="alert" hidden></p>
             <div class="modal-actions">
                 <button id="btnCancelEvent" class="btn btn-ghost">Cancelar</button>
                 <button id="btnSaveEvent" class="btn btn-primary">Guardar juntada</button>
@@ -640,16 +714,49 @@
         </figure>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="supabase-config.js"></script>
+    <!-- supabase-js fijo (2.120.0) con SRI: esta página recibe las claves -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"
+        integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+    <script src="supabase-config.js?v=20261202"></script>
     <!-- SheetJS Library for Excel Export -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
 
     <!-- Main Application Script -->
-    <script src="script.js"></script>
-    <script src="pronostico.js"></script>
-    <script src="trofeos.js"></script>
-    <script src="cartas.js"></script>
+    <script src="script.js?v=20261202"></script>
+    <script src="pronostico.js?v=20261202"></script>
+    <script src="trofeos.js?v=20261202"></script>
+    <script src="cartas.js?v=20261202"></script>
+    <script src="muro.js?v=20261202"></script>
+    <script src="propuestas.js?v=20261202"></script>
+    <script src="landing.js?v=20261202"></script>
+
+    <!-- El gag mexicano: sombrero, bigote, maraca, nota y papel picado -->
+    <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+        <symbol id="mx-sombrero" viewBox="0 0 120 60">
+            <ellipse cx="60" cy="44" rx="58" ry="12" fill="var(--scene-straw)" stroke="var(--scene-ink)" stroke-width="3"/>
+            <path d="M36 44 Q40 6 60 4 Q80 6 84 44 Z" fill="var(--scene-straw)" stroke="var(--scene-ink)" stroke-width="3" stroke-linejoin="round"/>
+            <path d="M38 34 l7 -6 l7 6 l7 -6 l7 6 l7 -6 l7 6 l5 -4" fill="none" stroke="var(--negative)" stroke-width="4" stroke-linejoin="round"/>
+            <ellipse cx="60" cy="46" rx="40" ry="5" fill="var(--scene-straw-dark)" opacity=".55"/>
+        </symbol>
+        <symbol id="mx-bigote" viewBox="0 0 60 20">
+            <path d="M2 12 Q14 0 30 8 Q46 0 58 12 Q50 20 30 13 Q10 20 2 12 Z" fill="#14100c" stroke="var(--scene-ink)" stroke-width="1.5"/>
+        </symbol>
+        <symbol id="mx-maraca" viewBox="0 0 24 48">
+            <line x1="12" y1="46" x2="12" y2="24" stroke="var(--scene-meat)" stroke-width="5" stroke-linecap="round"/>
+            <ellipse cx="12" cy="15" rx="10" ry="13" fill="currentColor" stroke="var(--scene-ink)" stroke-width="2.5"/>
+            <path d="M5 13 q7 4 14 0" fill="none" stroke="#fff" stroke-width="2" opacity=".7"/>
+        </symbol>
+        <symbol id="mx-nota" viewBox="0 0 20 28">
+            <path d="M7 22 V4 L18 1 V18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+            <ellipse cx="5" cy="23" rx="5" ry="4" fill="currentColor"/>
+            <ellipse cx="15" cy="19" rx="5" ry="4" fill="currentColor"/>
+        </symbol>
+        <symbol id="mx-picado" viewBox="0 0 40 48">
+            <path d="M0 0 H40 V40 L34 46 L28 40 L20 48 L12 40 L6 46 L0 40 Z" fill="currentColor"/>
+            <circle cx="13" cy="15" r="3.5" fill="var(--surface)"/><circle cx="27" cy="15" r="3.5" fill="var(--surface)"/>
+            <path d="M10 27 q10 8 20 0" fill="none" stroke="var(--surface)" stroke-width="3" stroke-linecap="round"/>
+        </symbol>
+    </svg>
 </body>
 
 </html>

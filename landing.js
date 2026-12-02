@@ -3,13 +3,13 @@
 // ===================================
 
 // Sin una sesión con rol (grupo, escribano o procurador) no se ve nada de la
-// tabla: solo esta pantalla. Lo único que se le pide a la base sin sesión es
-// landing_faces(): nombre, foto y si está expulsado. Ni puntos ni juntadas.
+// tabla: solo el login sobre el cielo de noche. Sin sesión no se le pide nada
+// a la base.
 //
-// La escena es un asado de noche dibujado en SVG: parrilla, pileta, pelota y
-// los del grupo con sus caras. El expulsado no está en el asado: pasa por
-// detrás del cerco con sombrero de mariachi. Las poses se reparten al azar en
-// cada visita: "¿quién es el asador hoy?".
+// Ya adentro, la vista "Inicio" es un asado de noche dibujado en SVG: parrilla,
+// pileta, pelota y los del grupo con sus caras (salen de los datos ya cargados).
+// El expulsado no está en el asado: pasa por detrás del cerco con sombrero de
+// mariachi. Las poses se reparten al azar: "¿quién es el asador hoy?".
 //
 // Ojo con SVG: una animación CSS de transform pisa el atributo transform del
 // mismo elemento. Siempre un <g> posiciona y otro <g> adentro anima.
@@ -52,7 +52,9 @@
                 picada: [615, 875, 1], 'jueguito-a': [1150, 885, 1], 'jueguito-b': [1350, 885, 1]
             },
             ball: [1180, 880, 140, -260], bulbs: [[760, 120], [1560, 150]], moon: [1460, 90, 40],
-            mex: { x: 1480, y: 470, stop: -260, end: -560 }
+            mex: { x: 1480, y: 470, stop: -260, end: -560 },
+            // el globo, al costado de la cara: siempre dentro de lo que se ve
+            bubble: { side: 1, x: 56, y: -60, s: 1.4 }
         },
         port: {
             w: 900, fenceTop: 420, grassTop: 480,
@@ -62,7 +64,9 @@
                 picada: [100, 800, 0.95], 'jueguito-a': [625, 1070, 1], 'jueguito-b': [820, 1070, 1]
             },
             ball: [655, 1065, 140, -230], bulbs: [[40, 150], [860, 190]], moon: [700, 120, 44],
-            mex: { x: 800, y: 420, stop: -240, end: -560 }
+            mex: { x: 800, y: 420, stop: -240, end: -560 },
+            // en retrato el globo va a la izquierda (a la derecha no entra) y más grande
+            bubble: { side: -1, x: -56, y: -30, s: 1.8 }
         }
     };
 
@@ -143,7 +147,7 @@
     }
 
     // El expulsado: detrás del cerco, con sombrero, bigote y maracas. Ningún
-    // texto dice por qué: solo el gag y "¡AJÚA!".
+    // texto dice por qué: solo el gag y "FUA!!! No manchen :(".
     function mexicanSVG(f, L, k) {
         const { x, y, stop, end } = L.mex;
         return `<g transform="translate(${x} ${y})"><g class="mex" style="--mex-stop:${stop}px;--mex-end:${end}px;--mex-delay:${3 + k * 8}s"><g class="mex-body">
@@ -154,12 +158,24 @@
             <g class="hat"><ellipse class="ink" cx="0" cy="-62" rx="66" ry="13" fill="var(--scene-straw)"/>
                 <path class="ink" d="M-24 -64 q4 -40 24 -42 q20 2 24 42z" fill="var(--scene-straw)"/>
                 <path d="M-22 -72 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l6 5" fill="none" stroke="var(--negative)" stroke-width="4"/></g>
-            <g transform="translate(44 -128)"><g class="bubble"><rect x="0" y="-30" width="92" height="38" rx="19" fill="var(--text)"/>
-                <path d="M8 4 l-8 14 l20 -10z" fill="var(--text)"/>
-                <text x="46" y="-4" text-anchor="middle" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" font-size="24" fill="#000">¡AJÚA!</text></g></g>
+            ${bubbleSVG(L.bubble)}
             <g transform="translate(-70 -126)"><g class="note"><path d="M7 22 V4 L18 1 V18" fill="none" stroke="var(--text)" stroke-width="2.5" stroke-linejoin="round"/>
                 <ellipse cx="5" cy="23" rx="5" ry="4" fill="var(--text)"/><ellipse cx="15" cy="19" rx="5" ry="4" fill="var(--text)"/></g></g>
         </g></g></g>`;
+    }
+
+    // "FUA!!! / No manchen :(": globo blanco de dos líneas, al lado de la cara.
+    function bubbleSVG({ side, x, y, s }) {
+        const w = 150, h = 76, cx = side * w / 2;
+        const rect = side > 0 ? 0 : -w;
+        const tail = `M${side * 14} -6 L${side * -12} 14 L${side * 34} -4 Z`;
+        const font = 'Barlow Condensed, Arial Narrow, sans-serif';
+        return `<g transform="translate(${x} ${y}) scale(${s})"><g class="bubble" style="transform-origin:${side > 0 ? '0' : '100%'} 100%">
+            <rect x="${rect}" y="${-h}" width="${w}" height="${h}" rx="20" fill="var(--text)"/>
+            <path d="${tail}" fill="var(--text)"/>
+            <text x="${cx}" y="-42" text-anchor="middle" font-family="${font}" font-weight="700" font-size="30" fill="#000">FUA!!!</text>
+            <text x="${cx}" y="-14" text-anchor="middle" font-family="${font}" font-weight="700" font-size="21" fill="#000">No manchen :(</text>
+        </g></g>`;
     }
 
     function sceneSVG(L, group, outs, poses) {
@@ -220,19 +236,8 @@
             ${pool}${grill}${people.join('')}${ball}`;
     }
 
-    // Las caras llegan de landing_faces() en orden de antigüedad: el índice da
-    // el mismo color que en la tabla (assignHues en script.js).
-    async function fetchFaces() {
-        try {
-            const { data, error } = await supabase.rpc('landing_faces');
-            if (error || !Array.isArray(data)) throw error || new Error('sin caras');
-            return data.map((f, i) => ({ ...f, hue: `var(--s${(i % 8) + 1})` }));
-        } catch {
-            // sin caras la escena se dibuja igual: siete cabezas en su color
-            return Array.from({ length: 7 }, (_, i) => ({ name: '', photo_url: null, expelled: false, hue: `var(--s${(i % 8) + 1})` }));
-        }
-    }
-
+    // Las caras llegan en orden de antigüedad, con su color de siempre
+    // (hueByPlayer en script.js) y la marca de expulsado.
     function drawScene(faces) {
         const group = faces.filter(f => !f.expelled);
         const outs = faces.filter(f => f.expelled);
@@ -342,34 +347,16 @@
         }
     }
 
-    // Entrar bien: levantan los brazos y la portada se va hacia arriba.
+    // Entrar bien: el login se va hacia arriba.
     function leaveLanding() {
         const landing = $('landing');
         if (reduced()) { landing.hidden = true; return Promise.resolve(); }
-        landing.classList.add('is-cheering');
+        landing.classList.add('is-leaving');
         return new Promise(resolve => setTimeout(() => {
-            landing.classList.add('is-leaving');
-            setTimeout(() => {
-                landing.hidden = true;
-                landing.classList.remove('is-cheering', 'is-leaving', 'enter-in');
-                resolve();
-            }, 300);
+            landing.hidden = true;
+            landing.classList.remove('is-leaving', 'enter-in');
+            resolve();
         }, 300));
-    }
-
-    // Una chispa por tecla, como mucho una cada 120 ms.
-    let lastSpark = 0, sparkIndex = 0;
-    function spark() {
-        const now = performance.now();
-        if (now - lastSpark < 120 || reduced()) return;
-        lastSpark = now;
-        const svg = matchMedia('(max-aspect-ratio: 11/10)').matches ? $('scenePort') : $('sceneLand');
-        const list = svg.querySelectorAll('.spark');
-        if (!list.length) return;
-        const el = list[sparkIndex++ % list.length];
-        el.classList.remove('is-on');
-        void el.getBoundingClientRect();
-        el.classList.add('is-on');
     }
 
     function wire() {
@@ -379,7 +366,6 @@
         $('loginKey').addEventListener('input', () => {
             $('loginKey').removeAttribute('aria-invalid');
             if ($('loginMsg').classList.contains('is-error')) setMessage('');
-            spark();
         });
         $('loginOther').addEventListener('click', () => {
             openPicker();
@@ -388,16 +374,55 @@
         document.querySelectorAll('input[name="who"]').forEach(r =>
             r.addEventListener('change', () => setAccount(r.value)));
 
-        const pause = $('landingPause');
+    }
+
+    // El cielo del login: estrellas y luna, nada del asado.
+    function drawSky() {
+        const sky = $('signinSky');
+        if (!sky || sky.childElementCount) return;
+        // pseudoaleatorio con semilla fija: el mismo cielo siempre, sin diagonales,
+        // y despejado detrás del formulario (el centro)
+        let seed = 7;
+        const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        const stars = [];
+        while (stars.length < 60) {
+            const x = rnd() * 1600, y = rnd() * 900;
+            if (x > 420 && x < 1180 && y > 200 && y < 700) continue;
+            const big = rnd() > 0.85;
+            stars.push(`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${big ? 2.4 : 1.5}" fill="var(--faint)" opacity="${big ? 0.8 : 0.5}"/>`);
+        }
+        sky.innerHTML = `${stars.join('')}<circle cx="1380" cy="150" r="56" fill="var(--nested)"/><circle cx="1400" cy="138" r="56" fill="var(--ground)"/>`;
+    }
+
+    // ===================================
+    // Inicio (con sesión): la escena del asado
+    // ===================================
+
+    let homeWired = false;
+    function wireHome() {
+        if (homeWired) return;
+        homeWired = true;
+        const home = $('homeView');
+        const pause = $('homePause');
         pause.addEventListener('click', () => {
-            const on = $('landing').classList.toggle('is-paused');
+            const on = home.classList.toggle('is-paused');
             pause.setAttribute('aria-pressed', String(on));
             pause.textContent = on ? 'Seguir el asado' : 'Pausar el asado';
         });
+        // pestaña oculta: todo quieto (si Inicio no se ve, display:none ya lo frena)
         document.addEventListener('visibilitychange', () => {
-            // ya adentro de la tabla la portada no existe más
-            $('landing')?.classList.toggle('is-paused', document.hidden || pause.getAttribute('aria-pressed') === 'true');
+            home.classList.toggle('is-paused', document.hidden || pause.getAttribute('aria-pressed') === 'true');
         });
+    }
+
+    // faces: [{ name, photo_url, expelled, hue }] en orden de antigüedad
+    function drawHomeScene(faces) {
+        wireHome();
+        drawScene(faces);
+        const home = $('homeView');
+        home.classList.remove('enter-in');
+        void home.offsetWidth;
+        home.classList.add('enter-in');
     }
 
     async function showLanding(message = '', isError = false) {
@@ -415,8 +440,7 @@
         setMessage(message, isError);
         // en desktop el foco va al campo; en el celu no se abre el teclado encima de la escena
         if (matchMedia('(pointer: fine)').matches) $('loginKey').focus();
-
-        drawScene(await fetchFaces());
+        drawSky();
     }
 
     // ===================================
@@ -471,4 +495,5 @@
     }
 
     window.startGate = startGate;
+    window.drawHomeScene = drawHomeScene;
 })();

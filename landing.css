@@ -492,3 +492,109 @@ body.is-gated > .album-stage {
 @keyframes lp-shake { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
 @keyframes lp-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @keyframes lp-pop { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+
+/* ===================================================================
+   EL LOGIN (sin sesión): solo la clave sobre el cielo de noche
+   =================================================================== */
+
+.landing.signin {
+    display: grid;
+    place-items: center;
+    grid-template-rows: none;
+}
+
+.landing.signin .signin-sky {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+}
+
+.landing.signin .gate {
+    position: relative;
+    top: auto;
+    left: auto;
+    z-index: 1;
+    width: min(440px, calc(100% - 40px));
+    padding: max(20px, env(safe-area-inset-top)) 0 20px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .landing.signin.is-leaving {
+        opacity: 0;
+        transform: translateY(-12px);
+        transition: opacity 300ms var(--ease-out), transform 300ms var(--ease-out);
+    }
+}
+
+/* ===================================================================
+   INICIO (con sesión): la escena completa debajo de la topbar,
+   una pantalla sin scroll
+   =================================================================== */
+
+body.is-home {
+    overflow: hidden;
+}
+
+body.is-home > .canvas,
+body.is-home > .footer {
+    display: none;
+}
+
+.landing.home {
+    inset: var(--topbar-height) 0 0 0;
+    height: auto;
+    z-index: 3;
+}
+
+.landing.home .home-cta {
+    margin-top: clamp(16px, 3vh, 28px);
+}
+
+/* el selector de vista de la topbar: dos pestañas pill, como "La tabla / Pronóstico" */
+.app-nav {
+    flex: none;
+    margin-right: auto;
+    margin-left: 18px;
+}
+
+.app-switch {
+    padding: 3px;
+}
+
+.app-switch .view-tab {
+    height: 28px;
+    padding: 0 14px;
+    font-size: var(--fs-cell);
+}
+
+@media (max-width: 640px) {
+    /* en el celu, el nombre del sitio cede su lugar al selector */
+    .topbar .wordmark { display: none; }
+    .app-nav { margin-left: 0; }
+    .app-switch .view-tab { padding: 0 10px; }
+}
+
+@media (max-width: 420px) {
+    /* con Propuestas en la barra no entra todo: la cuenta queda dicha en "Salir" */
+    body[data-role="escribano"] .account-chip,
+    body[data-role="procurador"] .account-chip { display: none; }
+}
+
+/* celu acostado: la frase sobra y el botón va más chico */
+@media (orientation: landscape) and (max-height: 500px) {
+    .landing.home .home-cta { margin-top: 10px; height: 40px; }
+}
+
+/* el foco va al título al entrar (para lectores de pantalla); no es un control */
+#homeTitle:focus,
+#pageTitle:focus {
+    outline: none;
+}
+
+@media (max-width: 360px) {
+    .topbar-right { gap: 4px; }
+    .topbar .btn-topbar { padding: 0 8px; font-size: var(--fs-small); gap: 5px; }
+    .app-switch .view-tab { padding: 0 8px; font-size: var(--fs-small); }
+}

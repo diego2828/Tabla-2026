@@ -241,6 +241,8 @@ function renderProposalBadge() {
 
 function openProposals() {
     if (!canLoad()) return;
+    // el panel es parte de "Tablas": desde Inicio se cambia de vista
+    if (homeOn) showHome(false);
     document.getElementById('proposalNotice').hidden = true;
     document.body.classList.add('is-proposals');
     // la pantalla usa el título de siempre (#pageTitle), con "Volver" arriba

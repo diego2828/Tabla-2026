@@ -57,16 +57,22 @@ const cardsAvailable = () => !isGlobal() && !!db
 
 function seasonCards(seasonId = currentSeasonId) {
     const season = seasons.find(s => s.id === seasonId);
-    const F = seasonFacts(seasonId);
+    // el expulsado tiene su carta (con sello), pero no puesto: no es leyenda ni carbón
+    const F = seasonFacts(seasonId, { withOut: true });
     if (!season || !F.N || F.n < 2) return [];
-    const { byEvent } = forecastData(seasonId);
+    const { byEvent } = forecastData(seasonId, { withOut: true });
     const scoreOf = (ev, id) => byEvent.get(ev.id)?.get(id) ?? 0;
     const noteOf = new Map(seasonScores(seasonId).map(s => [`${s.event_id}|${s.participant_id}`, s.description || '']));
 
     const top = (value) => Math.max(0, ...F.stats.map(value));
     const maxFull = top(s => s.full), maxBest = top(s => s.best), maxFines = top(s => s.fineCount);
     const lo = Math.min(...F.totals), hi = Math.max(...F.totals);
-    const lastPos = Math.max(...F.finalPos);
+    const lastPos = Math.max(0, ...F.finalPos.filter(p => p != null));
+    // la leyenda y el carbón son del mismo que la tabla marca como puntero y
+    // como el que paga (con empate, el desempate de la tabla): uno de cada uno
+    const ranking = seasonRanking(seasonId);
+    const leaderId = ranking.length > 1 ? ranking[0].id : null;
+    const payerId = ranking.length > 1 ? ranking[ranking.length - 1].id : null;
     const rate = (r) => Math.round(40 + 59 * Math.min(1, Math.max(0, r)));
     const recent = F.eventsAsc.slice(-6);
     const trophies = seasonTrophies(season);
@@ -100,7 +106,9 @@ function seasonCards(seasonId = currentSeasonId) {
         const overall = Math.round(attrs.reduce((a, x) => a + x.value * x.w, 0) / attrs.reduce((a, x) => a + x.w, 0));
 
         const pos = F.finalPos[i];
-        const tier = pos === 1 ? 'legend' : pos === lastPos ? 'coal'
+        const out = !!F.out[i];
+        const tier = out ? (overall >= 78 ? 'gold' : overall >= 64 ? 'silver' : 'bronze')
+            : id === leaderId ? 'legend' : id === payerId ? 'coal'
             : overall >= 78 ? 'gold' : overall >= 64 ? 'silver' : 'bronze';
 
         // el rol: lo que más lo define, en el orden en que se nota
@@ -138,7 +146,7 @@ function seasonCards(seasonId = currentSeasonId) {
 
         return {
             id, name: s.p.name, hue: hueByPlayer.get(id) || 'var(--faint)',
-            pos, tied: F.finalPos.filter(p => p === pos).length > 1, total, overall, attrs, tier, role,
+            pos, out, pays: id === payerId, tied: !out && F.finalPos.filter(p => p === pos).length > 1, total, overall, attrs, tier, role,
             stats: s, N: F.N, n: F.n, bestDay, worstDay, lastSeen, partner, path, odds,
             trophies: trophies.filter(t => t.winners.includes(id)).map(t => t.kind),
             season, closed
@@ -158,15 +166,17 @@ function seasonCards(seasonId = currentSeasonId) {
         used.add(c.alias);
         c.verdict = cardVerdict(c, lastPos);
     });
-    return cards.sort((a, b) => a.pos - b.pos || b.overall - a.overall || a.name.localeCompare(b.name));
+    // los expulsados, al final del mazo
+    return cards.sort((a, b) => (a.out - b.out) || (a.pos ?? 0) - (b.pos ?? 0) || b.overall - a.overall || a.name.localeCompare(b.name));
 }
 
 // Lo que dice el escribano de cada uno: su puesto y su costumbre.
 function cardVerdict(c, lastPos) {
     const s = c.stats;
     let first;
-    if (c.pos === 1) first = c.closed ? 'Campeón. Que lo cuelguen en un cuadro.' : 'Va primero. Ya ensaya el discurso.';
-    else if (c.pos === lastPos) first = c.closed ? 'Pagó el asado. El vacío lo eligió a él.' : 'Hoy paga el asado. Que vaya averiguando el precio del vacío.';
+    if (c.out) first = 'Expulsado. Sus puntos quedan en el acta; el asado ya no es cosa suya.';
+    else if (c.pos === 1) first = c.closed ? 'Campeón. Que lo cuelguen en un cuadro.' : 'Va primero. Ya ensaya el discurso.';
+    else if (c.pays) first = c.closed ? 'Pagó el asado. El vacío lo eligió a él.' : 'Hoy paga el asado. Que vaya averiguando el precio del vacío.';
     else if (c.odds) first = oddsLine(c.odds.win, c.odds.last);
     else if (c.pos <= 3) first = 'Podio. Para la foto alcanza.';
     else first = 'Mitad de tabla, sin sobresaltos.';
@@ -225,7 +235,8 @@ function cardFace(c) {
         <dl class="fig-attrs">
             ${c.attrs.map(a => `<div><dd class="num">${a.value}</dd><dt>${a.name}</dt></div>`).join('')}
         </dl>
-        <p class="fig-foot num">${c.pos}º · ${signed(c.total)}</p>
+        <p class="fig-foot num">${c.out ? 'Fuera' : `${c.pos}º`} · ${signed(c.total)}</p>
+        ${c.out ? '<span class="stamp-expelled is-lg fig-stamp">Expulsado</span>' : ''}
     </div>`;
 }
 
@@ -249,7 +260,7 @@ function renderCards() {
     const grid = document.getElementById('cardsGrid');
     grid.innerHTML = cardDeck.map((c, k) => `
         <li class="fig-slot" style="--i:${k}">
-            <button type="button" class="fig-btn" data-k="${k}" aria-label="${esc(c.name)}: media ${c.overall}, ${c.pos}º con ${signed(c.total)}. Abrir su página del álbum">
+            <button type="button" class="fig-btn" data-k="${k}" aria-label="${esc(c.name)}: media ${c.overall}, ${c.out ? 'expulsado, fuera de la pelea' : `${c.pos}º`} con ${signed(c.total)}. Abrir su página del álbum">
                 ${cardFace(c)}
             </button>
         </li>`).join('');
@@ -318,7 +329,7 @@ function albumPage(c, k, { print = false } = {}) {
     const s = c.stats;
     const t = CARD_TIERS[c.tier];
     const hex = hueHex(c);
-    const standing = `${c.pos}º${c.tied ? ' (empatado)' : ''} de ${c.n}`;
+    const standing = c.out ? 'Expulsado, fuera de la pelea' : `${c.pos}º${c.tied ? ' (empatado)' : ''} de ${c.n - cardDeck.filter(x => x.out).length}`;
     const trophyChips = c.trophies.map(kind =>
         `<li class="${TROPHIES[kind].anti ? 'is-anti' : ''}">${esc(TROPHIES[kind].name)}</li>`).join('');
 

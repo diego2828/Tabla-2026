@@ -55,18 +55,22 @@ O simplemente reemplaza `script.js` con el código de Supabase que está en el w
 
 ## 🔐 Login
 
-El escribano entra con una clave de 6 dígitos que **no está en este
-repositorio ni en el código**: es la contraseña de un usuario de Supabase y
-la verifica el servidor de Supabase.
+Sin entrar no se ve la tabla: solo la portada. Hay tres cuentas, cada una
+con su clave (contraseñas de usuarios de Supabase; **no están en este
+repositorio ni en el código** y las verifica el servidor de Supabase):
 
-Si la perdiste, se cambia desde el panel de Supabase, en
-Authentication → Users → el usuario escribano → Reset password.
-Ver `INSTRUCCIONES_SUPABASE.md`.
+| Cuenta | Puede |
+|---|---|
+| `escribano@tablacavani.app` | todo: participantes, juntadas, fotos, exportar, aprobar o rechazar propuestas |
+| `procurador@tablacavani.app` | mirar y proponer juntadas o participantes nuevos (quedan pendientes hasta que el escribano los aprueba) |
+| `grupo@tablacavani.app` | solo mirar (clave compartida por los 7) |
 
-Solo el escribano (con la clave) puede:
-- Agregar participantes
-- Crear/editar/eliminar juntadas
-- Exportar Excel
+Los permisos los aplica la base (`supabase-roles.sql`), no la web.
+
+Si una clave se pierde o deja de andar (la del grupo la puede cambiar
+cualquiera que la tenga), se cambia desde el panel de Supabase:
+Authentication → Users → la cuenta → Reset password.
+Ver `INSTRUCCIONES_SUPABASE.md`, sección "Login obligatorio, procurador y grupo".
 
 ## 📊 Exportar Excel
 
@@ -91,7 +95,7 @@ Para compartir la app con tus amigos:
 Si tienes problemas:
 1. Abre la consola del navegador (F12)
 2. Revisa los errores
-3. Verifica que el PIN sea correcto
+3. Verifica que la cuenta y la clave sean correctas
 4. Si configuraste Supabase, verifica las credenciales en `supabase-config.js`
 
 ---

@@ -2,14 +2,20 @@
 // TAB LACAVANI 2026 - Supabase Version
 // ===================================
 
-// El escribano es un usuario real de Supabase. Su clave NO está acá, ni en
-// ningún archivo del repositorio, ni viaja al navegador: la verifica el
-// servidor de Supabase. Esto es solo la casilla de correo con la que se
-// identifica esa cuenta, y no sirve de nada sin la clave.
-const ESCRIBANO_EMAIL = 'escribano@tablacavani.app';
+// Hay tres cuentas de Supabase: grupo (solo mira), escribano (escribe todo)
+// y procurador (propone juntadas y participantes; el escribano las firma).
+// Las claves NO están acá ni viajan en el código: las verifica el servidor.
+// El rol lo dice la base (rpc app_role) según la cuenta con la que se entró.
 
-// Login state
+// La cuenta con la que se entró: 'grupo' | 'escribano' | 'procurador' | null.
+// Sin rol no se pide nada a la base (salvo las caras de la portada).
+let appRole = null;
+// isLoggedIn quiere decir "puede escribir": solo el escribano.
 let isLoggedIn = false;
+const isProcurador = () => appRole === 'procurador';
+// el escribano carga directo; el procurador propone
+const canLoad = () => appRole === 'escribano' || appRole === 'procurador';
+const ROLE_NAMES_UI = { grupo: 'Grupo', escribano: 'Escribano', procurador: 'Procurador' };
 
 // La temporada que se está mirando. Las fechas salen de la tabla elegida
 // (applySeasonView); estas son las de la Tabla 2026 mientras carga.
@@ -89,135 +95,94 @@ let lastRanking = [];
 // Initialization
 // ===================================
 
-document.addEventListener('DOMContentLoaded', async () => {
-    await checkLoginStatus();
-    await loadAndRenderAll();
-    updateLoginUI();
+document.addEventListener('DOMContentLoaded', () => {
+    // los botones se cablean una vez; los datos recién llegan con el rol
     initializeEventListeners();
-    observeReveals();
-
-    // Si la sesión vence o se renueva, la interfaz se entera sola y no queda
-    // mostrando botones habilitados que el servidor ya va a rechazar.
-    supabase?.auth?.onAuthStateChange((_event, session) => {
-        const wasLoggedIn = isLoggedIn;
-        isLoggedIn = !!session;
-        if (wasLoggedIn !== isLoggedIn) updateLoginUI();
-    });
+    startGate();
 });
 
 // ===================================
-// Login Management
+// La cuenta: entrar, salir, qué puede tocar cada una
 // ===================================
 
-// La sesión la guarda y la renueva el propio cliente de Supabase.
-async function checkLoginStatus() {
-    if (!supabase?.auth) { isLoggedIn = false; return; }
-    try {
-        const { data } = await supabase.auth.getSession();
-        isLoggedIn = !!data?.session;
-    } catch (error) {
-        console.error('Error leyendo la sesión:', error);
-        isLoggedIn = false;
+let leavingApp = false;
+let authWatch = null;
+
+// Llega desde la portada (o desde una sesión que ya estaba) con un rol válido.
+async function enterApp(role) {
+    appRole = role;
+    isLoggedIn = role === 'escribano';
+    document.body.dataset.role = role;
+    document.body.classList.remove('is-gated');
+    // la portada no vuelve sin recargar (salir recarga): se saca del documento
+    document.getElementById('landing')?.remove();
+    document.getElementById('boot')?.remove();
+    renderAccountUI();
+
+    // Si la sesión se cierra sola (vence y no se puede renovar), vuelve a la portada.
+    if (!authWatch && supabase?.auth) {
+        authWatch = supabase.auth.onAuthStateChange((event) => {
+            if (event === 'SIGNED_OUT' && appRole && !leavingApp) backToLanding('expired');
+        });
     }
+
+    await loadAndRenderAll();
+    observeReveals();
+    // la portada se fue con el foco adentro: el foco pasa al título de la pantalla
+    const title = document.getElementById('pageTitle');
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+    if (typeof refreshProposals === 'function') refreshProposals();
+}
+
+// Volver a la portada recarga la página: no queda nada de la tabla en memoria
+// ni dibujado en el documento.
+function backToLanding(reason) {
+    leavingApp = true;
+    try { sessionStorage.setItem('tc-bye', reason); } catch { /* modo privado */ }
+    location.reload();
+}
+
+// Cerrar la sesión sí o sí. Sin red, signOut() devuelve (o lanza) un error y
+// deja la sesión guardada: la recarga volvería a entrar. Ahí se borra la sesión
+// local, y como último recurso la clave de supabase-js en localStorage.
+async function signOutEverywhere() {
+    try {
+        const { error } = await supabase.auth.signOut();
+        if (!error) return;
+    } catch { /* sin red: se sigue con la sesión local */ }
+    try {
+        await supabase.auth.signOut({ scope: 'local' });
+    } catch { /* tampoco: se borra a mano */ }
+    try {
+        Object.keys(localStorage)
+            .filter(k => /^sb-.+-auth-token$/.test(k))
+            .forEach(k => localStorage.removeItem(k));
+    } catch { /* modo privado */ }
 }
 
 async function logout() {
-    try {
-        await supabase?.auth?.signOut();
-    } catch (error) {
-        console.error('Error cerrando sesión:', error);
-    }
-    isLoggedIn = false;
-    updateLoginUI();
+    leavingApp = true;
+    if (supabase?.auth) await signOutEverywhere();
+    backToLanding('out');
 }
 
-function updateLoginUI() {
-    const loginBtn = document.getElementById('btnLoginEscribano');
+// Lo que se ve según la cuenta: el chip, Propuestas / Mis propuestas y los
+// botones de carga. El grupo solo mira: ningún botón que escriba.
+function renderAccountUI() {
+    const chip = document.getElementById('accountChip');
+    const name = ROLE_NAMES_UI[appRole] || '—';
+    chip.textContent = name;
+    chip.setAttribute('aria-label', `Cuenta: ${name}`);
+
+    const proposals = document.getElementById('btnProposals');
+    proposals.hidden = !canLoad();
+    document.getElementById('btnProposalsLabel').textContent = isProcurador() ? 'Mis propuestas' : 'Propuestas';
+
     const addParticipantBtn = document.getElementById('btnAddParticipant');
     const addEventBtn = document.getElementById('btnAddEvent');
-
-    if (isLoggedIn) {
-        loginBtn.textContent = 'Salir';
-        loginBtn.classList.add('logged-in');
-        addParticipantBtn.disabled = false;
-        addEventBtn.disabled = false;
-    } else {
-        loginBtn.textContent = 'Entrar';
-        loginBtn.classList.remove('logged-in');
-        addParticipantBtn.disabled = true;
-        addEventBtn.disabled = true;
-    }
-
-    // Re-render events to update edit/delete button states
-    renderSeasonBar();
-    renderEvents();
-}
-
-function handleLoginLogout() {
-    if (isLoggedIn) {
-        if (confirm('¿Deseas cerrar sesión?')) {
-            logout();
-        }
-    } else {
-        showLoginModal();
-    }
-}
-
-function showLoginModal() {
-    const modal = document.getElementById('passwordModal');
-    const pinInput = document.getElementById('pinInput');
-    pinInput.value = '';
-    modal.classList.add('active');
-    pinInput.focus();
-}
-
-function hideLoginModal() {
-    const modal = document.getElementById('passwordModal');
-    modal.classList.remove('active');
-}
-
-async function handleLogin() {
-    const pinInput = document.getElementById('pinInput');
-    const btn = document.getElementById('btnPasswordSubmit');
-    const pin = pinInput.value.trim();
-
-    if (pin.length < 6) {
-        alert('La clave tiene 6 dígitos');
-        pinInput.focus();
-        return;
-    }
-
-    if (!supabase?.auth) {
-        alert('No hay conexión con Supabase');
-        return;
-    }
-
-    // La comparación la hace el servidor: acá no hay ninguna clave con qué comparar.
-    btn.disabled = true;
-    btn.textContent = 'Verificando…';
-    try {
-        const { error } = await supabase.auth.signInWithPassword({
-            email: ESCRIBANO_EMAIL,
-            password: pin
-        });
-
-        if (error) {
-            alert('Clave incorrecta');
-            pinInput.value = '';
-            pinInput.focus();
-            return;
-        }
-
-        isLoggedIn = true;
-        updateLoginUI();
-        hideLoginModal();
-    } catch (error) {
-        console.error('Error iniciando sesión:', error);
-        alert('No se pudo verificar la clave: ' + error.message);
-    } finally {
-        btn.disabled = false;
-        btn.textContent = 'Entrar';
-    }
+    addParticipantBtn.textContent = isProcurador() ? 'Proponer participante' : 'Participante';
+    addEventBtn.textContent = isProcurador() ? 'Proponer juntada' : 'Nueva juntada';
 }
 
 // ===================================
@@ -242,6 +207,9 @@ async function renderAll() {
     renderForecastView();
     renderTrophies();
     renderCards();
+    renderWall();
+    // con el panel de propuestas abierto, el título sigue siendo el del panel
+    if (document.body.classList.contains('is-proposals')) renderProposals();
 }
 
 function ensureData() {
@@ -268,6 +236,12 @@ async function fetchAll(table, orderBy) {
 
 async function loadData() {
     const empty = { participants: [], events: [], scores: [], roster: [] };
+    // sin rol no se pide nada: la base devolvería vacío, y ni eso hace falta
+    if (!appRole) {
+        seasons = [LEGACY_SEASON];
+        db = empty;
+        return db;
+    }
     if (!supabase) {
         console.error('Supabase not initialized');
         seasons = [LEGACY_SEASON];
@@ -325,7 +299,8 @@ async function loadData() {
 // #tabla-<id>/pronostico.
 function pickSeason() {
     const [hash, view] = decodeURIComponent(location.hash.slice(1)).split('/');
-    currentView = hash === TROPHY_TAB ? 'trofeos' : ['pronostico', 'cartas'].includes(view) ? view : 'tabla';
+    currentView = hash === TROPHY_TAB ? 'trofeos' : hash === WALL_TAB ? 'muro'
+        : ['pronostico', 'cartas'].includes(view) ? view : 'tabla';
     const fromHash = hash === GLOBAL_ID && seasons.length > 1
         ? GLOBAL_ID
         : seasons.find(s => hash === `tabla-${s.id}`)?.id;
@@ -340,7 +315,7 @@ function pickSeason() {
 
 async function selectSeason(seasonId) {
     // desde la sala de trofeos, tocar una tabla vuelve a ella aunque sea la misma
-    const leavingRoom = currentView === 'trofeos';
+    const leavingRoom = currentView === 'trofeos' || currentView === 'muro';
     if (seasonId === currentSeasonId && !leavingRoom) return;
     if (leavingRoom) currentView = 'tabla';
     currentSeasonId = seasonId;
@@ -353,8 +328,8 @@ async function selectSeason(seasonId) {
 
 // El enlace dice qué tabla y qué vista se mira, para poder mandarlo al grupo.
 function writeSeasonHash() {
-    if (currentView === 'trofeos') {
-        history.replaceState(null, '', `#${TROPHY_TAB}`);
+    if (currentView === 'trofeos' || currentView === 'muro') {
+        history.replaceState(null, '', `#${currentView === 'muro' ? WALL_TAB : TROPHY_TAB}`);
         return;
     }
     const season = currentSeasonId === GLOBAL_ID ? GLOBAL_ID
@@ -391,17 +366,63 @@ function seasonScores(seasonId) {
     return db.scores.filter(s => ids.has(s.event_id));
 }
 
-function seasonRanking(seasonId) {
+// ===================================
+// Los expulsados
+// ===================================
+
+// Un expulsado (participants.expelled_at) queda fuera de la pelea en la tabla
+// que contiene su fecha de expulsión, en las posteriores y en la global. En
+// las que cerraron antes, juega normal con sus puntos. Sus puntajes nunca se
+// borran: lo que pasó, pasó.
+//
+// Criterio único: alguien está expulsado recién desde su fecha (expelled_at <=
+// hoy). Con una fecha futura todavía juega en todos lados, global incluida.
+const expelledOn = (p, isoDate) => !!p?.expelled_at && !!isoDate && String(isoDate) >= String(p.expelled_at);
+const isExpelled = (p) => expelledOn(p, todayLocalISO());
+
+function isOutIn(participant, seasonId) {
+    if (!isExpelled(participant)) return false;
+    if (seasonId === GLOBAL_ID) return true;
+    const season = seasons.find(s => s.id === seasonId) || (seasonId == null ? LEGACY_SEASON : null);
+    // una tabla sin cierre conocido sigue abierta: ya lo alcanza la expulsión
+    if (!season?.close_date) return true;
+    return expelledOn(participant, season.close_date);
+}
+
+const expelledPlayers = () => (db?.participants || []).filter(isExpelled);
+
+// La palabra que se muestra: solo la etiqueta ("Mexicano"), nunca un motivo.
+const expelledLabel = (p) => p?.expelled_label || 'Expulsado';
+
+// Puntaje de cada uno en una tabla, con la marca de quién está fuera de la pelea.
+function rankEntries(seasonId) {
     const scores = seasonScores(seasonId);
     return seasonParticipants(seasonId)
         .map(p => ({
             id: p.id,
             name: p.name,
+            out: isOutIn(p, seasonId),
             score: p.starting_points + scores
                 .filter(s => s.participant_id === p.id)
                 .reduce((sum, s) => sum + (s.score || 0), 0)
         }))
         .sort((a, b) => b.score - a.score);
+}
+
+// La tabla que pelea el premio: sin los expulsados. Todo lo que calcula un
+// puesto, un campeón o quién paga sale de acá.
+function seasonRanking(seasonId) {
+    return rankEntries(seasonId).filter(r => !r.out);
+}
+
+// Los que quedaron fuera de la pelea en esa tabla, con sus puntos.
+function seasonOuts(seasonId) {
+    return rankEntries(seasonId).filter(r => r.out);
+}
+
+// El plantel que juega por el premio (para pronóstico, trofeos, historias).
+function seasonContenders(seasonId) {
+    return seasonParticipants(seasonId).filter(p => !isOutIn(p, seasonId));
 }
 
 async function getParticipants() {
@@ -423,11 +444,6 @@ async function getEventScores() {
 // Ranking Functions
 // ===================================
 
-async function calculateParticipantScore(participantId) {
-    await ensureData();
-    return seasonRanking(currentSeasonId).find(r => r.id === participantId)?.score ?? 0;
-}
-
 async function getRankingData() {
     await ensureData();
     return seasonRanking(currentSeasonId);
@@ -448,18 +464,23 @@ function renderSeasonBar() {
     const items = seasons.map(s => ({ id: s.id, name: s.name }));
     if (seasons.length > 1) items.push({ id: GLOBAL_ID, name: 'Global' });
     if (trophiesAvailable()) items.push({ id: TROPHY_TAB, name: 'Sala de trofeos' });
+    // el muro existe solo si hay al menos un expulsado
+    if (wallAvailable()) items.push({ id: WALL_TAB, name: 'Muro de la vergüenza' });
 
     const inRoom = currentView === 'trofeos';
+    const inWall = currentView === 'muro';
+    const pressed = (id) => id === TROPHY_TAB ? inRoom : id === WALL_TAB ? inWall : !inRoom && !inWall && id === currentSeasonId;
     tabs.innerHTML = items.map(item => `
-        <button type="button" class="season-tab${item.id === GLOBAL_ID ? ' is-global' : ''}${item.id === TROPHY_TAB ? ' is-trophy' : ''}"
+        <button type="button" class="season-tab${item.id === GLOBAL_ID ? ' is-global' : ''}${item.id === TROPHY_TAB ? ' is-trophy' : ''}${item.id === WALL_TAB ? ' is-wall' : ''}"
                 data-season-id="${item.id ?? ''}"
-                aria-pressed="${item.id === TROPHY_TAB ? inRoom : !inRoom && item.id === currentSeasonId}">${esc(item.name)}</button>
+                aria-pressed="${pressed(item.id)}">${esc(item.name)}</button>
     `).join('');
 
     tabs.querySelectorAll('.season-tab').forEach(btn => {
         btn.addEventListener('click', () => {
             const id = btn.dataset.seasonId;
             if (id === TROPHY_TAB) openTrophyRoom();
+            else if (id === WALL_TAB) openWall();
             else selectSeason(id === '' ? null : id);
         });
     });
@@ -510,10 +531,14 @@ function applySeasonView() {
     }
 
     document.body.classList.toggle('is-global', global);
-    // la global no se escribe: es una suma
-    ['stakeSection', 'raceSection', 'actasSection', 'btnAddParticipant', 'btnAddEvent'].forEach(id => {
+    // la global no se escribe: es una suma. El grupo no carga nada.
+    ['stakeSection', 'raceSection', 'actasSection'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.hidden = global;
+    });
+    ['btnAddParticipant', 'btnAddEvent'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.hidden = global || !canLoad();
     });
     const summary = document.getElementById('seasonsSection');
     if (summary) summary.hidden = !global;
@@ -601,7 +626,7 @@ async function saveSeason() {
         alert('Ya hay una tabla con ese nombre');
         return;
     }
-    if (!isLoggedIn) { alert('Debes iniciar sesión primero'); return; }
+    if (!isLoggedIn) return;
 
     try {
         if (editing) {
@@ -674,8 +699,9 @@ async function deleteSeason() {
 async function renderRanking() {
     const container = document.getElementById('rankingTable');
     const rankingData = await getRankingData();
+    const outs = seasonOuts(currentSeasonId);
 
-    if (rankingData.length === 0) {
+    if (rankingData.length === 0 && outs.length === 0) {
         container.innerHTML = `
             <div class="empty-state">
                 <p>Todavía no hay participantes</p>
@@ -687,10 +713,11 @@ async function renderRanking() {
     }
 
     // El relleno de cada fila es la barra: su parte del puntaje del puntero.
-    const leader = Math.max(...rankingData.map(i => i.score));
+    const leader = Math.max(0, ...rankingData.map(i => i.score));
     const lastIndex = rankingData.length - 1;
+    const byId = new Map((db?.participants || []).map(p => [p.id, p]));
 
-    container.innerHTML = rankingData.map((item, index) => {
+    const rows = rankingData.map((item, index) => {
         const position = index + 1;
         const positionClass = position <= 3 ? `position-${position}` : '';
         const scoreClass = item.score < 0 ? 'negative' : '';
@@ -702,25 +729,52 @@ async function renderRanking() {
             : position === 1 && rankingData.length > 1
                 ? '<span class="ranking-tag is-gold">Campeón</span>'
                 : '';
+        // en las tablas de antes de la expulsión juega normal, con un distintivo chico
+        const person = byId.get(item.id);
+        const mexTag = isExpelled(person)
+            ? `<span class="ranking-tag is-mex"><svg class="tag-hat" aria-hidden="true"><use href="#mx-sombrero"/></svg>${esc(expelledLabel(person))}</span>`
+            : '';
 
         return `
             <button type="button" class="ranking-item ${positionClass}${isLast ? ' is-last' : ''}"
                     style="--bar: ${bar.toFixed(1)}%; --i: ${index}"
                     data-player-id="${item.id}"
-                    aria-label="${isGlobal() ? item.name : `Ver el año de ${item.name}`}"${isGlobal() ? ' tabindex="-1"' : ''}>
+                    aria-label="${esc(isGlobal() ? item.name : `Ver el año de ${item.name}`)}"${isGlobal() ? ' tabindex="-1"' : ''}>
                 <div class="ranking-position">${position}</div>
-                <div class="ranking-name">${avatar(item.id, position === 1 ? 'md' : 'sm')}<span class="ranking-name-text">${item.name}</span>${tag}</div>
+                <div class="ranking-name">${avatar(item.id, position === 1 ? 'md' : 'sm')}<span class="ranking-name-text">${esc(item.name)}</span>${tag}${mexTag}</div>
                 <div class="ranking-score ${scoreClass}">${item.score > 0 ? '+' : ''}${item.score}</div>
             </button>
         `;
-    }).join('');
+    });
+
+    // Los expulsados van al fondo, sin puesto: sus puntos siguen, pero no pelean.
+    if (outs.length) {
+        rows.push('<p class="ranking-out">Fuera de la pelea</p>');
+        outs.forEach((item, k) => {
+            const i = rankingData.length + k;
+            const delay = 180 + i * 70 + 400;
+            rows.push(`
+            <button type="button" class="ranking-item is-expelled"
+                    style="--bar: 0%; --i: ${i}; --stamp-delay: ${delay}ms"
+                    data-player-id="${item.id}"
+                    aria-label="${esc(`${item.name}, expulsado, ${item.score} puntos, fuera de la pelea`)}"${isGlobal() ? ' tabindex="-1"' : ''}>
+                <div class="ranking-position" aria-hidden="true">—</div>
+                <div class="ranking-name">${avatarMex(item.id, 'sm', { out: true })}<span class="ranking-name-text">${esc(item.name)}</span><span class="stamp-expelled is-fresh">Expulsado</span>
+                    <span class="mex-shakers" aria-hidden="true"><svg class="mex-maraca is-green"><use href="#mx-maraca"/></svg><svg class="mex-maraca is-red"><use href="#mx-maraca"/></svg></span></div>
+                <div class="ranking-score">${item.score > 0 ? '+' : ''}${item.score}</div>
+            </button>`);
+        });
+    }
+    container.innerHTML = rows.join('');
 
     // La carrera se dibuja sola una sola vez. Despues se saca la clase, para que
     // guardar una juntada refresque la tabla sin volver a animarla entera.
     if (!rankingDrawn) {
         rankingDrawn = true;
         container.classList.add('is-fresh');
-        setTimeout(() => container.classList.remove('is-fresh'), 1700);
+        setTimeout(() => container.classList.remove('is-fresh'), 1700 + outs.length * 600);
+    } else {
+        container.querySelectorAll('.stamp-expelled.is-fresh').forEach(el => el.classList.remove('is-fresh'));
     }
 
     container.classList.toggle('is-static', isGlobal());
@@ -731,6 +785,11 @@ async function renderRanking() {
         row.addEventListener('focus', () => setRaceFocus(row.dataset.playerId));
         row.addEventListener('mouseleave', () => setRaceFocus(null));
         row.addEventListener('blur', () => setRaceFocus(null));
+        // el expulsado menea las maracas cuando se le pasa por encima
+        if (row.classList.contains('is-expelled')) {
+            row.addEventListener('mouseenter', () => shakeMex(row));
+            row.addEventListener('focus', () => shakeMex(row));
+        }
     });
 
     lastRanking = rankingData;
@@ -964,6 +1023,7 @@ async function renderRace() {
     const series = participants.map(p => ({
         id: p.id,
         name: p.name,
+        out: isOutIn(p, currentSeasonId),
         hue: hueByPlayer.get(p.id),
         points: runningTotal(p.id, events, scores, p.starting_points || 0)
     }));
@@ -1025,14 +1085,17 @@ async function renderRace() {
         const ly = labelY.get(s.id);
         const lx = x(end.date);
         const total = end.total;
-        return `<g class="race-series${s.id === lastPlace ? ' is-last' : ''}" data-player-id="${s.id}" style="--i:${i}">
+        // el expulsado sigue en la carrera, punteado y sin cara: ya no corre por el premio
+        // en el celu no entra la palabra: queda la línea punteada y el nombre
+        const label = s.out && !compact ? `${s.name} · expulsado` : s.name;
+        return `<g class="race-series${s.id === lastPlace ? ' is-last' : ''}${s.out ? ' is-expelled' : ''}" data-player-id="${s.id}" style="--i:${i}">
             <path class="race-line" d="${path(s.points)}" stroke="${s.hue}" pathLength="1"/>
-            <path class="race-hit" d="${path(s.points)}"><title>${s.name}: ${total > 0 ? '+' : ''}${total}</title></path>
-            ${compact
+            <path class="race-hit" d="${path(s.points)}"><title>${esc(label)}: ${total > 0 ? '+' : ''}${total}</title></path>
+            ${compact || s.out
                 ? `<line class="race-dash" x1="${lx + 5}" y1="${ly.toFixed(1)}" x2="${lx + 12}" y2="${ly.toFixed(1)}" stroke="${s.hue}"/>`
                 : raceFace(s.id, s.name, s.hue, lx + 14, ly)}
-            <text class="race-label" x="${lx + (compact ? 17 : 26)}" y="${(ly + 4).toFixed(1)}">${s.name}</text>
-            ${compact ? '' : `<text class="race-label-score" x="${W}" y="${(ly + 4).toFixed(1)}" text-anchor="end">${total > 0 ? '+' : ''}${total}</text>`}
+            <text class="race-label" x="${lx + (compact ? 17 : 26)}" y="${(ly + 4).toFixed(1)}">${esc(label)}</text>
+            ${compact || s.out ? '' : `<text class="race-label-score" x="${W}" y="${(ly + 4).toFixed(1)}" text-anchor="end">${total > 0 ? '+' : ''}${total}</text>`}
         </g>`;
     }).join('');
 
@@ -1136,7 +1199,7 @@ function plotYear(el, you, reference, refLabel, youHue) {
         ? `<path class="plot-line-ref" d="${path(reference)}" pathLength="1" style="--len:1"/>` : '';
 
     el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img"
-        aria-label="Puntaje acumulado en el año${refLabel ? `, comparado con ${refLabel}` : ''}">
+        aria-label="Puntaje acumulado en el año${refLabel ? `, comparado con ${esc(refLabel)}` : ''}">
         ${grid}${refPath}
         <path class="plot-line-you" d="${path(you)}" pathLength="1" style="--len:1${youHue ? `;stroke:${youHue}` : ''}"/>
     </svg>`;
@@ -1154,16 +1217,26 @@ async function showPlayerModal(participantId) {
     const events = (await getEvents()).slice().reverse(); // de enero en adelante
     const scores = await getEventScores();
 
-    const index = lastRanking.findIndex(r => r.id === participantId);
+    // el expulsado no tiene puesto: sus puntos están, pero no pelea el premio
+    const out = isOutIn(me, currentSeasonId);
+    const index = out ? -1 : lastRanking.findIndex(r => r.id === participantId);
     const position = index >= 0 ? index + 1 : null;
-    const total = index >= 0 ? lastRanking[index].score : 0;
-    const isLast = position === lastRanking.length && lastRanking.length > 1;
+    const total = index >= 0 ? lastRanking[index].score
+        : (seasonOuts(currentSeasonId).find(r => r.id === participantId)?.score ?? 0);
+    const isLast = !out && position === lastRanking.length && lastRanking.length > 1;
 
     // La comparación: si sos el último, el que tenés que alcanzar. Si no, el que paga.
     const refEntry = isLast ? lastRanking[lastRanking.length - 2] : lastRanking[lastRanking.length - 1];
 
-    document.getElementById('playerName').textContent = me.name;
-    document.getElementById('playerAvatar').innerHTML = avatar(participantId, 'xl');
+    const nameEl = document.getElementById('playerName');
+    nameEl.innerHTML = out
+        ? `<span class="player-name-text">${esc(me.name)}</span> <span class="stamp-expelled is-lg is-fresh" style="--stamp-delay: 200ms">Expulsado</span>`
+        : esc(me.name);
+    nameEl.classList.toggle('has-stamp', out);
+    document.getElementById('playerAvatar').innerHTML = out
+        ? avatarMex(participantId, 'xl', { opening: true })
+        : avatar(participantId, 'xl');
+    if (out) openMexAvatar(document.getElementById('playerAvatar'));
     // la cara grande del panel también se abre con el teclado
     const face = document.getElementById('playerAvatar');
     const hasPhoto = !!db.participants.find(p => p.id === participantId)?.photo_url;
@@ -1174,8 +1247,9 @@ async function showPlayerModal(participantId) {
     const photoActions = document.getElementById('playerPhotoActions');
     photoActions.hidden = !isLoggedIn || !photosReady();
     document.getElementById('btnRemovePhoto').hidden = !db.participants.find(p => p.id === participantId)?.photo_url;
-    document.getElementById('playerStanding').textContent =
-        position ? `${position}º de ${lastRanking.length} · ${total > 0 ? '+' : ''}${total} puntos` : `${total} puntos`;
+    document.getElementById('playerStanding').textContent = out
+        ? `Expulsado el ${formatLongDate(me.expelled_at)} · ${expelledLabel(me)}`
+        : position ? `${position}º de ${lastRanking.length} · ${total > 0 ? '+' : ''}${total} puntos` : `${total} puntos`;
 
     const mine = runningTotal(participantId, events, scores, me.starting_points || 0);
     let refSeries = null;
@@ -1188,8 +1262,8 @@ async function showPlayerModal(participantId) {
 
     const myHue = hueByPlayer.get(participantId) || 'var(--text)';
     document.getElementById('playerLegend').innerHTML = refEntry && refEntry.id !== participantId
-        ? `<span class="key-you"><i style="background:${myHue}"></i>${me.name}</span><span class="key-ref"><i></i>${refEntry.name}${isLast ? '' : ' (paga)'}</span>`
-        : `<span class="key-you"><i style="background:${myHue}"></i>${me.name}</span>`;
+        ? `<span class="key-you"><i style="background:${myHue}"></i>${esc(me.name)}</span><span class="key-ref"><i></i>${esc(refEntry.name)}${isLast ? '' : ' (paga)'}</span>`
+        : `<span class="key-you"><i style="background:${myHue}"></i>${esc(me.name)}</span>`;
 
     // Las cuentas salen de las actas, no se escriben a mano.
     const myScores = scores.filter(s => s.participant_id === participantId);
@@ -1210,31 +1284,38 @@ async function showPlayerModal(participantId) {
 
     const verdict = document.getElementById('playerVerdict');
     const days = daysToClose();
-    if (seasonClosed()) {
+    if (out) {
+        verdict.classList.add('is-danger');
+        verdict.innerHTML = '<strong>Fuera de la pelea.</strong> Sus puntos quedan en el acta; el asado ya no es cosa suya.';
+    } else if (seasonClosed()) {
         verdict.classList.toggle('is-danger', isLast);
         verdict.innerHTML = isLast
-            ? `<strong>${me.name} pagó el asado</strong>.`
+            ? `<strong>${esc(me.name)} pagó el asado</strong>.`
             : refEntry
-                ? `Terminó <strong>${plural(total - refEntry.score, 'punto', 'puntos')} arriba</strong> de ${refEntry.name}, que pagó.`
+                ? `Terminó <strong>${plural(total - refEntry.score, 'punto', 'puntos')} arriba</strong> de ${esc(refEntry.name)}, que pagó.`
                 : 'La temporada está cerrada.';
     } else if (isLast) {
         const gap = refEntry ? refEntry.score - total : 0;
         verdict.classList.add('is-danger');
         verdict.innerHTML = gap > 0
-            ? `Hoy <strong>${me.name} paga el asado</strong>. Le faltan ${plural(gap, 'punto', 'puntos')} para pasar a ${refEntry.name}, con ${plural(days, 'día', 'días')} por delante.`
-            : `Hoy <strong>${me.name} paga el asado</strong>.`;
+            ? `Hoy <strong>${esc(me.name)} paga el asado</strong>. Le faltan ${plural(gap, 'punto', 'puntos')} para pasar a ${esc(refEntry.name)}, con ${plural(days, 'día', 'días')} por delante.`
+            : `Hoy <strong>${esc(me.name)} paga el asado</strong>.`;
     } else if (refEntry) {
         const cushion = total - refEntry.score;
         verdict.classList.remove('is-danger');
-        verdict.innerHTML = `<strong>${plural(cushion, 'punto', 'puntos')} de colchón</strong> sobre ${refEntry.name}, que hoy paga. Quedan ${plural(days, 'día', 'días')}.`;
+        verdict.innerHTML = `<strong>${plural(cushion, 'punto', 'puntos')} de colchón</strong> sobre ${esc(refEntry.name)}, que hoy paga. Quedan ${plural(days, 'día', 'días')}.`;
     } else {
         verdict.classList.remove('is-danger');
         verdict.textContent = `Quedan ${plural(days, 'día', 'días')} para el cierre.`;
     }
 
+    // al cerrar, el foco vuelve a lo que lo abrió (la fila, la carta del Muro)
+    if (!modal.classList.contains('active')) playerModalOpener = document.activeElement;
     modal.classList.add('active');
     document.getElementById('btnClosePlayer').focus();
 }
+
+let playerModalOpener = null;
 
 function hidePlayerModal() {
     document.getElementById('playerModal').classList.remove('active');
@@ -1264,7 +1345,6 @@ async function renderEvents() {
     const participants = await getParticipants();
     const allScores = await getEventScores();
 
-    const disabledAttr = !isLoggedIn ? 'disabled' : '';
 
     const eventsHTML = await Promise.all(events.map(async (event) => {
         const formattedDate = formatActaDate(event.date);
@@ -1285,12 +1365,12 @@ async function renderEvents() {
                     return `
                         <div class="participant-score-item ${scoreClass}">
                             <div class="participant-score-header">
-                                <span class="participant-score-name">${avatar(participant.id, 'xs')}${participant.name}</span>
+                                <span class="participant-score-name${isOutIn(participant, currentSeasonId) ? ' is-out' : ''}">${avatar(participant.id, 'xs')}${esc(participant.name)}</span>
                                 <span class="participant-score-value ${scoreClass}">
                                     ${es.score > 0 ? '+' : ''}${es.score}
                                 </span>
                             </div>
-                            ${es.description ? `<div class="participant-score-description">${es.description}</div>` : ''}
+                            ${es.description ? `<div class="participant-score-description">${esc(es.description)}</div>` : ''}
                         </div>
                     `;
                 }).join('');
@@ -1301,23 +1381,23 @@ async function renderEvents() {
         }
 
         return `
-            <div class="event-card" data-acta>
+            <div class="event-card" data-acta data-event-id="${event.id}">
                 <div class="event-header">
                     <div class="event-info">
-                        <h3>${event.name}</h3>
+                        <h3>${esc(event.name)}</h3>
                         <div class="event-meta">
                             <span>${formattedDate}</span>
                             <span>${plural(event.total_points_disputed || 0, 'punto', 'puntos')} en juego</span>
                         </div>
                     </div>
-                    <div class="event-actions">
-                        <button class="btn btn-small btn-primary" onclick="requestEditEvent('${event.id}')" ${disabledAttr}>
+                    ${isLoggedIn ? `<div class="event-actions">
+                        <button class="btn btn-small btn-primary" onclick="requestEditEvent('${event.id}')">
                             Editar
                         </button>
-                        <button class="btn btn-small btn-danger" onclick="requestDeleteEvent('${event.id}')" ${disabledAttr}>
+                        <button class="btn btn-small btn-danger" onclick="requestDeleteEvent('${event.id}')">
                             Eliminar
                         </button>
-                    </div>
+                    </div>` : ''}
                 </div>
                 ${participantScoresHTML}
             </div>
@@ -1371,6 +1451,7 @@ let wasCompact = window.innerWidth < 700;
 window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
+        if (!appRole) return;
         const nowCompact = window.innerWidth < 700;
         if (nowCompact !== wasCompact) { wasCompact = nowCompact; renderRace(); }
     }, 250);
@@ -1397,8 +1478,13 @@ async function updateStats() {
     document.getElementById('totalPointsDisputed').textContent = totalPoints;
     document.getElementById('totalEvents').textContent = events.length;
 
+    // cuenta solo el grupo que pelea; los expulsados van aparte
     const participantsEl = document.getElementById('totalParticipants');
-    if (participantsEl) participantsEl.textContent = participants.length;
+    const outCount = participants.filter(p => isOutIn(p, currentSeasonId)).length;
+    if (participantsEl) {
+        participantsEl.innerHTML = `${participants.length - outCount}${outCount
+            ? ` <small class="kpi-out">+${plural(outCount, 'expulsado', 'expulsados')}</small>` : ''}`;
+    }
 
     const avgEl = document.getElementById('avgPoints');
     if (avgEl) avgEl.textContent = events.length ? (totalPoints / events.length).toFixed(1) : '—';
@@ -1430,13 +1516,17 @@ async function updateStats() {
 // ===================================
 
 async function showAddParticipantModal() {
-    if (!isLoggedIn) {
-        alert('Debes iniciar sesión primero');
-        return;
-    }
-    if (isGlobal()) return;
+    if (!canLoad() || isGlobal()) return;
 
     const modal = document.getElementById('addParticipantModal');
+    const proposing = isProcurador();
+    // el procurador usa el mismo formulario, pero lo que manda es una propuesta
+    document.getElementById('participantTitle').textContent = proposing ? 'Proponer participante' : 'Agregar participante';
+    document.getElementById('participantProposeNote').hidden = !proposing;
+    document.getElementById('btnSaveParticipant').textContent = proposing ? 'Mandar al escribano' : 'Guardar';
+    document.getElementById('participantDupe').hidden = true;
+    document.getElementById('participantError').hidden = true;
+    if (proposing) startProposalDraft('participant');
     document.getElementById('participantName').value = '';
     document.getElementById('startingPoints').value = '0';
     modal.classList.add('active');
@@ -1449,6 +1539,7 @@ function hideAddParticipantModal() {
 }
 
 async function saveParticipant() {
+    if (isProcurador()) return proposeParticipant();
     const name = document.getElementById('participantName').value.trim();
     const startingPoints = parseInt(document.getElementById('startingPoints').value) || 0;
 
@@ -1457,10 +1548,8 @@ async function saveParticipant() {
         return;
     }
 
-    if (!isLoggedIn) {
-        alert('Debes iniciar sesión para agregar participantes');
-        return;
-    }
+    // solo el escribano llega hasta acá (los demás no tienen el botón)
+    if (!isLoggedIn) return;
 
     if (!supabase) {
         alert('Supabase no está configurado');
@@ -1555,17 +1644,24 @@ async function saveParticipantLegacy(name, startingPoints) {
 // Event CRUD Functions
 // ===================================
 
+// Quién puede sumar en una juntada nueva: el plantel, menos el que ya estaba
+// expulsado a esa fecha (la base no le acepta puntajes posteriores).
+function eventFormPlayers(participants, date) {
+    return participants.filter(p => !expelledOn(p, date));
+}
+
 async function showAddEventModal() {
-    if (!isLoggedIn) {
-        alert('Debes iniciar sesión primero');
-        return;
-    }
+    if (!canLoad() || isGlobal()) return;
 
-    if (isGlobal()) return;
+    const proposing = isProcurador();
+    document.getElementById('eventTitle').textContent = proposing ? 'Proponer juntada' : 'Nueva juntada';
+    document.getElementById('eventProposeNote').hidden = !proposing;
+    document.getElementById('btnSaveEvent').textContent = proposing ? 'Mandar al escribano' : 'Guardar juntada';
+    document.getElementById('eventError').hidden = true;
+    if (proposing) startProposalDraft('event');
 
-    const participants = await getParticipants();
-
-    if (participants.length === 0) {
+    const all = await getParticipants();
+    if (all.length === 0) {
         alert('Primero debes agregar participantes a esta tabla');
         return;
     }
@@ -1576,29 +1672,44 @@ async function showAddEventModal() {
     document.getElementById('eventName').value = '';
     document.getElementById('eventDate').value = todayLocalISO();
     document.getElementById('eventPoints').value = '1';
+    document.getElementById('participantScores').innerHTML = '';
+    renderEventScoreInputs();
 
-    // Populate participant scores
+    modal.classList.add('active');
+    document.getElementById('eventName').focus();
+}
+
+// Los puntajes de la juntada nueva: el plantel menos quien ya estaba expulsado
+// a la FECHA DE LA JUNTADA. Cambiar la fecha rearma la lista sin perder lo cargado.
+async function renderEventScoreInputs() {
     const container = document.getElementById('participantScores');
+    const kept = new Map();
+    container.querySelectorAll('.participant-score-form').forEach(row => {
+        const id = row.dataset.playerId;
+        kept.set(id, {
+            score: document.getElementById(`score-${id}`)?.value ?? '0',
+            desc: document.getElementById(`desc-${id}`)?.value ?? ''
+        });
+    });
+    const date = document.getElementById('eventDate').value || todayLocalISO();
+    const participants = eventFormPlayers(await getParticipants(), date);
     container.innerHTML = participants.map(p => `
-        <div class="participant-score-form">
-            <h4>${avatar(p.id, 'xs')}${p.name}</h4>
+        <div class="participant-score-form" data-player-id="${p.id}">
+            <h4>${avatar(p.id, 'xs')}${esc(p.name)}</h4>
             <div class="score-input-group">
                 <div class="form-group mb-0">
                     <label for="score-${p.id}">Puntaje (-3 a +3)</label>
-                    <input type="number" id="score-${p.id}" class="input-field" 
-                           min="-3" max="3" value="0" step="1">
+                    <input type="number" id="score-${p.id}" class="input-field"
+                           min="-3" max="3" value="${esc(kept.get(p.id)?.score ?? '0')}" step="1">
                 </div>
                 <div class="form-group mb-0">
                     <label for="desc-${p.id}">Descripción</label>
-                    <textarea id="desc-${p.id}" class="input-field" 
-                              placeholder="Opcional: razón del puntaje"></textarea>
+                    <textarea id="desc-${p.id}" class="input-field"
+                              placeholder="Opcional: razón del puntaje">${esc(kept.get(p.id)?.desc ?? '')}</textarea>
                 </div>
             </div>
         </div>
     `).join('');
-
-    modal.classList.add('active');
-    document.getElementById('eventName').focus();
 }
 
 function hideAddEventModal() {
@@ -1606,7 +1717,12 @@ function hideAddEventModal() {
     modal.classList.remove('active');
 }
 
+// Un doble click no tiene que crear dos juntadas: el botón queda trabado mientras guarda.
+let savingEvent = false;
+
 async function saveEvent() {
+    if (isProcurador()) return proposeEvent();
+    if (savingEvent) return;
     const name = document.getElementById('eventName').value.trim();
     const date = document.getElementById('eventDate').value;
     const totalPointsDisputed = parseInt(document.getElementById('eventPoints').value) || 0;
@@ -1621,18 +1737,20 @@ async function saveEvent() {
         return;
     }
 
-    if (!isLoggedIn) {
-        alert('Debes iniciar sesión para agregar eventos');
-        return;
-    }
+    // solo el escribano llega hasta acá (los demás no tienen el botón)
+    if (!isLoggedIn) return;
 
     if (!supabase) {
         alert('Supabase no está configurado');
         return;
     }
 
+    const saveBtn = document.getElementById('btnSaveEvent');
+    savingEvent = true;
+    saveBtn.disabled = true;
     try {
-        const participants = await getParticipants();
+        // solo los que están en el formulario (el expulsado no suma en juntadas nuevas)
+        const participants = (await getParticipants()).filter(p => document.getElementById(`score-${p.id}`));
 
         // Create event first, en la tabla que se está mirando
         const row = { name: name, date: date, total_points_disputed: totalPointsDisputed };
@@ -1685,14 +1803,15 @@ async function saveEvent() {
     } catch (error) {
         console.error('Error adding event:', error);
         alert('' + error.message);
+    } finally {
+        savingEvent = false;
+        saveBtn.disabled = false;
     }
 }
 
 async function requestEditEvent(eventId) {
-    if (!isLoggedIn) {
-        alert('Debes iniciar sesión para editar eventos');
-        return;
-    }
+    // solo el escribano llega hasta acá (los demás no tienen el botón)
+    if (!isLoggedIn) return;
     showEditEventModal(eventId);
 }
 
@@ -1742,7 +1861,7 @@ async function showEditEventModal(eventId) {
             const scoreData = scoresMap[p.id] || { score: 0, description: '' };
             return `
                 <div class="participant-score-form">
-                    <h4>${avatar(p.id, 'xs')}${p.name}</h4>
+                    <h4>${avatar(p.id, 'xs')}${esc(p.name)}</h4>
                     <div class="score-input-group">
                         <div class="form-group mb-0">
                             <label for="edit-score-${p.id}">Puntaje (-3 a +3)</label>
@@ -1752,7 +1871,7 @@ async function showEditEventModal(eventId) {
                         <div class="form-group mb-0">
                             <label for="edit-desc-${p.id}">Descripción</label>
                             <textarea id="edit-desc-${p.id}" class="input-field" 
-                                      placeholder="Opcional: razón del puntaje">${scoreData.description || ''}</textarea>
+                                      placeholder="Opcional: razón del puntaje">${esc(scoreData.description || '')}</textarea>
                         </div>
                     </div>
                 </div>
@@ -1867,10 +1986,8 @@ async function updateEvent() {
 }
 
 async function requestDeleteEvent(eventId) {
-    if (!isLoggedIn) {
-        alert('Debes iniciar sesión para eliminar eventos');
-        return;
-    }
+    // solo el escribano llega hasta acá (los demás no tienen el botón)
+    if (!isLoggedIn) return;
     deleteEvent(eventId);
 }
 
@@ -2446,8 +2563,10 @@ async function exportToExcel() {
         await ensureData();
         const global = isGlobal();
         const title = global ? 'Tabla global' : (currentSeason()?.name || 'Tabla');
-        const ranking = seasonRanking(currentSeasonId);
+        // los expulsados van al final, sin puesto: sus puntos están, el premio no
+        const ranking = [...seasonRanking(currentSeasonId), ...seasonOuts(currentSeasonId)];
         const participants = ranking.map(r => db.participants.find(p => p.id === r.id)).filter(Boolean);
+        const place = (r, i) => r.out ? 'Expulsado' : i + 1;
         const events = seasonEvents(currentSeasonId).slice().reverse(); // de la primera a la última
         const scores = seasonScores(currentSeasonId);
         const startById = new Map(seasonParticipants(currentSeasonId).map(p => [p.id, p.starting_points]));
@@ -2467,11 +2586,11 @@ async function exportToExcel() {
             : ['Puesto', 'Nombre', 'Puntos iniciales', 'Puntos en juntadas', 'Total'];
         const tableRows = ranking.map((r, i) => {
             if (global) {
-                const perYear = yearList.map(s => seasonRanking(s.id).find(x => x.id === r.id)?.score ?? '');
-                return [i + 1, r.name, ...perYear, r.score];
+                const perYear = yearList.map(s => rankEntries(s.id).find(x => x.id === r.id)?.score ?? '');
+                return [place(r, i), r.name, ...perYear, r.score];
             }
             const start = startById.get(r.id) || 0;
-            return [i + 1, r.name, start, r.score - start, r.score];
+            return [place(r, i), r.name, start, r.score - start, r.score];
         });
         const wsTable = XLSX.utils.aoa_to_sheet([[title], [], tableHead, ...tableRows]);
         widths(wsTable, [8, 18, ...tableHead.slice(2).map(h => Math.max(12, h.length + 2))]);
@@ -2536,7 +2655,10 @@ async function exportToExcel() {
                 : `${formatLongDate(currentSeason().start_date)} – ${formatLongDate(currentSeason().close_date)}`],
             ['Juntadas', events.length],
             ['Puntos disputados', totalPoints],
-            ['Participantes', participants.length],
+            // igual que el Resumen de la web: los que pelean, y los expulsados aparte
+            ['Participantes', ranking.some(r => r.out)
+                ? `${ranking.filter(r => !r.out).length} +${plural(ranking.filter(r => r.out).length, 'expulsado', 'expulsados')}`
+                : participants.length],
             ['Exportado', new Date().toLocaleString('es-AR')],
             [],
             ['Participante', 'Total', 'Sumó en', 'Penalizaciones', 'Puntos perdidos', 'Mejor juntada']
@@ -2581,23 +2703,8 @@ function showNotification(message) {
 // ===================================
 
 function initializeEventListeners() {
-    // Login button
-    document.getElementById('btnLoginEscribano').addEventListener('click', handleLoginLogout);
-
-    // Login modal
-    document.getElementById('btnPasswordSubmit').addEventListener('click', handleLogin);
-    document.getElementById('btnPasswordCancel').addEventListener('click', hideLoginModal);
-
-    // PIN input - solo permitir números
-    const pinInput = document.getElementById('pinInput');
-    pinInput.addEventListener('input', (e) => {
-        e.target.value = e.target.value.replace(/[^0-9]/g, '');
-    });
-    pinInput.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') {
-            handleLogin();
-        }
-    });
+    // La cuenta
+    document.getElementById('btnLogout').addEventListener('click', logout);
 
     // Action buttons
     document.getElementById('btnAddParticipant').addEventListener('click', showAddParticipantModal);
@@ -2612,6 +2719,7 @@ function initializeEventListeners() {
     // Add event modal
     document.getElementById('btnSaveEvent').addEventListener('click', saveEvent);
     document.getElementById('btnCancelEvent').addEventListener('click', hideAddEventModal);
+    document.getElementById('eventDate').addEventListener('change', renderEventScoreInputs);
 
     // Edit event modal
     document.getElementById('btnUpdateEvent').addEventListener('click', updateEvent);
@@ -2619,6 +2727,14 @@ function initializeEventListeners() {
 
     // Panel del jugador
     document.getElementById('btnClosePlayer').addEventListener('click', hidePlayerModal);
+    // se cierre como se cierre (botón, Escape, fondo), el foco vuelve a quien lo abrió
+    const playerModal = document.getElementById('playerModal');
+    new MutationObserver(() => {
+        if (playerModal.classList.contains('active') || !playerModalOpener) return;
+        const back = playerModalOpener;
+        playerModalOpener = null;
+        if (back.isConnected && back !== document.body) back.focus({ preventScroll: true });
+    }).observe(playerModal, { attributes: true, attributeFilter: ['class'] });
     document.getElementById('playerPhotoInput').addEventListener('change', (e) => {
         const file = e.target.files?.[0];
         e.target.value = '';
@@ -2645,6 +2761,7 @@ function initializeEventListeners() {
 
     // Volver atrás con el navegador entre tablas
     window.addEventListener('hashchange', () => {
+        if (!appRole) return;
         const before = currentSeasonId;
         const beforeView = currentView;
         currentSeasonId = null;

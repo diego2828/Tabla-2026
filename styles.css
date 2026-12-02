@@ -986,12 +986,6 @@ button {
     border-color: #5a5a5a;
 }
 
-.btn-login.logged-in,
-.btn-ghost.logged-in {
-    border-color: var(--control);
-    color: var(--muted);
-}
-
 /* deshabilitado: sigue legible y dice por que (title="Solo el escribano") */
 .btn:disabled {
     color: var(--faint);
@@ -2056,12 +2050,6 @@ textarea.input-field {
     padding: 9px 12px;
     resize: vertical;
     line-height: 1.45;
-}
-
-.pin-input {
-    letter-spacing: 0.4em;
-    text-align: center;
-    font-size: 18px;
 }
 
 /* puntajes por participante dentro del modal */

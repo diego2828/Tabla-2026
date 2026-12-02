@@ -248,7 +248,9 @@ function renderTrophies() {
             podium: count(items, t => t.kind === 'silver' || t.kind === 'bronze'),
             good: count(items, t => !TROPHIES[t.kind].anti && t.kind !== 'champion'),
             bad: count(items, t => TROPHIES[t.kind].anti),
-            name: whoNames([id])[0]
+            name: whoNames([id])[0],
+            person: db.participants.find(p => p.id === id),
+            out: isExpelled(db.participants.find(p => p.id === id))
         };
     }).sort((a, b) => b.cups - a.cups || b.podium - a.podium || b.good - a.good || a.bad - b.bad || a.name.localeCompare(b.name));
 
@@ -273,7 +275,7 @@ function renderTrophies() {
             <header class="shelf-head">
                 ${avatar(r.id, 'md')}
                 <div>
-                    <h3>${esc(r.name)}</h3>
+                    <h3>${esc(r.name)}${r.out ? ` <span class="ranking-tag is-mex"><svg class="tag-hat" aria-hidden="true"><use href="#mx-sombrero"/></svg>${esc(expelledLabel(r.person))}</span>` : ''}</h3>
                     <p>${summary}</p>
                 </div>
             </header>
@@ -285,14 +287,16 @@ function renderTrophies() {
     }).join('');
 
     // el título de la pantalla dice quién es el más ganador
-    const top = rows[0];
+    // el título habla del grupo: un expulsado conserva su vitrina, pero no encabeza
+    const inGroup = rows.filter(r => !r.out);
+    const top = inGroup[0];
     const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
     const closed = all.filter(x => x.done).length;
     set('pageTitle', 'Sala de trofeos');
     set('scopeLabel', 'Sala de trofeos');
     document.title = 'Sala de trofeos · Tabla Cavani y el taburete';
     // con empate en copas, se dice el empate y quién desempata por medallas
-    const tied = top ? rows.filter(r => r.cups === top.cups) : [];
+    const tied = top ? inGroup.filter(r => r.cups === top.cups) : [];
     let finding;
     if (!top || !top.cups) {
         finding = `${plural(closed, 'tabla cerrada', 'tablas cerradas')}. Los trofeos de la tabla en juego se entregan al cierre.`;

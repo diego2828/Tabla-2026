@@ -17,7 +17,20 @@
     <link rel="stylesheet" href="muro.css?v=20261202">
     <link rel="stylesheet" href="propuestas.css?v=20261202">
     <link rel="stylesheet" href="landing.css?v=20261202">
+    <link rel="stylesheet" href="navidad.css?v=20261221b">
     <script>document.documentElement.classList.add('js')</script>
+    <!-- Navidad: del 1 de diciembre al 15 de enero, todos los años, sola.
+         Para probarla fuera de fecha: ?navidad=1 (o ?navidad=0 para apagarla). -->
+    <script>
+        (() => {
+            const d = new Date(), m = d.getMonth(), day = d.getDate();
+            let on = m === 11 || (m === 0 && day <= 15);
+            const q = new URLSearchParams(location.search).get('navidad');
+            if (q === '1') on = true;
+            if (q === '0') on = false;
+            if (on) document.documentElement.classList.add('is-xmas');
+        })();
+    </script>
 </head>
 
 <body class="is-gated">
@@ -744,7 +757,8 @@
     <script src="cartas.js?v=20261202"></script>
     <script src="muro.js?v=20261202"></script>
     <script src="propuestas.js?v=20261202"></script>
-    <script src="landing.js?v=20261202"></script>
+    <script src="landing.js?v=20261221b"></script>
+    <script src="navidad.js?v=20261221"></script>
 
     <!-- El gag mexicano: sombrero, bigote, maraca, nota y papel picado -->
     <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">

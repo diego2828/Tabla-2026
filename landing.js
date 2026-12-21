@@ -36,6 +36,10 @@
 
     const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    // Navidad (1/12 al 15/1): la decide el <head> con la clase is-xmas.
+    const xmas = () => document.documentElement.classList.contains('is-xmas');
+    const XMAS_LIGHTS = ['var(--xmas-red)', 'var(--xmas-green)', 'var(--gold)', 'var(--scene-wave)'];
+
     // ===================================
     // La escena
     // ===================================
@@ -52,9 +56,13 @@
                 picada: [615, 875, 1], 'jueguito-a': [1150, 885, 1], 'jueguito-b': [1350, 885, 1]
             },
             ball: [1180, 880, 140, -260], bulbs: [[760, 120], [1560, 150]], moon: [1460, 90, 40],
-            mex: { x: 1480, y: 470, stop: -260, end: -560 },
+            // se para en el hueco entre el asador y el del brindis: los gorros de Navidad no lo tapan
+            mex: { x: 1480, y: 470, stop: -420, end: -700 },
             // el globo, al costado de la cara: siempre dentro de lo que se ve
-            bubble: { side: 1, x: 56, y: -60, s: 1.4 }
+            bubble: { side: 1, x: 56, y: -84, s: 1.4 },
+            // navidad: el arbolito en el pasto con regalos, y fuegos en el cielo libre
+            tree: { x: 1450, y: 615, s: 0.95, front: true },
+            fireworks: [[980, 150], [1250, 80], [1390, 290]]
         },
         port: {
             w: 900, fenceTop: 420, grassTop: 480,
@@ -66,7 +74,10 @@
             ball: [655, 1065, 140, -230], bulbs: [[40, 150], [860, 190]], moon: [700, 120, 44],
             mex: { x: 800, y: 420, stop: -240, end: -560 },
             // en retrato el globo va a la izquierda (a la derecha no entra) y más grande
-            bubble: { side: -1, x: -56, y: -30, s: 1.8 }
+            bubble: { side: -1, x: -56, y: -30, s: 1.8 },
+            // en retrato el arbolito asoma detrás del cerco (el mexicano pasa por delante)
+            tree: { x: 470, y: 478, s: 0.85, front: false },
+            fireworks: [[220, 130], [520, 70], [720, 250]]
         }
     };
 
@@ -114,7 +125,67 @@
             <line x1="0" y1="0" x2="0" y2="46" stroke="${f.hue}" stroke-width="12" stroke-linecap="round"/>
             <circle cx="0" cy="52" r="7" fill="var(--scene-skin)" class="ink"/></g></g>`;
         return `${leg}<rect class="ink" x="-27" y="-128" width="54" height="74" rx="22" fill="${f.hue}"/>
-            ${arm(-1, arms[0])}${arm(1, arms[1])}${headSVG(f, 0, -178, 46)}`;
+            ${arm(-1, arms[0])}${arm(1, arms[1])}${headSVG(f, 0, -178, 46)}${xmas() ? santaHatSVG() : ''}`;
+    }
+
+    // El gorro de Papá Noel: apoyado en la cabeza (centro -178, radio 46), la punta cae a la derecha.
+    function santaHatSVG() {
+        return `<g class="santa"><path class="ink" d="M-40 -216 Q-36 -284 6 -292 Q48 -294 64 -254 Q44 -268 26 -262 Q36 -242 40 -216 Z" fill="var(--xmas-red)"/>
+            <rect class="ink" x="-50" y="-232" width="100" height="22" rx="11" fill="var(--xmas-snow)"/>
+            <circle class="ink pompom" cx="64" cy="-252" r="11" fill="var(--xmas-snow)"/></g>`;
+    }
+
+    // Una ramita de acebo: dos hojas y tres bolitas, centrada en el origen.
+    function hollySVG(s = 1) {
+        return `<g transform="scale(${s})"><path class="ink" d="M0 0 q-10 -10 -24 -6 q4 -4 2 -9 q8 3 12 0 q2 6 10 15z" fill="var(--xmas-green)" stroke-width="2"/>
+            <path class="ink" d="M0 0 q10 -10 24 -6 q-4 -4 -2 -9 q-8 3 -12 0 q-2 6 -10 15z" fill="var(--xmas-green)" stroke-width="2"/>
+            <circle cx="-4" cy="-2" r="4.5" fill="var(--xmas-red)"/><circle cx="4" cy="-3" r="4.5" fill="var(--xmas-red)"/><circle cx="0" cy="3" r="4.5" fill="var(--xmas-red)"/></g>`;
+    }
+
+    // El arbolito: tres pisos, bolas, guirnalda, estrella; regalos si está en el pasto.
+    function treeSVG({ x, y, s, front }) {
+        const tiers = [[80, -18, -122], [66, -78, -178], [50, -134, -232]];
+        const tier = ([w, b, t]) => `<path class="ink" d="M${-w} ${b} Q0 ${b + 14} ${w} ${b} L0 ${t} Z" fill="var(--xmas-pine)"/>`;
+        const baubles = [[-40, -38, 0], [32, -32, 1], [2, -64, 2], [-28, -100, 3], [26, -108, 0], [-14, -150, 1], [18, -160, 2], [0, -192, 3]]
+            .map(([bx, by, c], i) => `<circle class="ink bauble" style="--i:${i}" cx="${bx}" cy="${by}" r="8" fill="${XMAS_LIGHTS[c]}" stroke-width="2"/>`).join('');
+        const garland = `<path d="M-60 -48 Q0 -24 56 -56 M-46 -112 Q0 -90 44 -120 M-30 -168 Q0 -152 28 -176" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linecap="round" opacity=".8"/>`;
+        const pts = Array.from({ length: 10 }, (_, i) => {
+            const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 9 : 20;
+            return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`;
+        }).join(' ');
+        const star = `<g transform="translate(0 -238)"><g class="tree-star"><polygon class="ink" points="${pts}" fill="var(--gold)" stroke-width="2.5"/></g></g>`;
+        const gifts = front
+            ? `<rect class="ink" x="-82" y="-30" width="42" height="34" rx="5" fill="var(--xmas-red)"/>
+               <rect x="-64" y="-30" width="7" height="34" fill="var(--gold)"/><rect x="-82" y="-16" width="42" height="7" fill="var(--gold)"/>
+               <rect class="ink" x="38" y="-24" width="46" height="28" rx="5" fill="var(--scene-water)"/>
+               <rect x="58" y="-24" width="7" height="28" fill="var(--xmas-snow)"/>
+               <rect class="ink" x="-30" y="-18" width="30" height="22" rx="4" fill="var(--xmas-green)"/><rect x="-18" y="-18" width="6" height="22" fill="var(--xmas-red)"/>`
+            : '';
+        return `<g transform="translate(${x} ${y}) scale(${s})"><g class="xmas-tree">
+            <rect class="ink" x="-12" y="-26" width="24" height="30" rx="4" fill="var(--scene-meat)"/>
+            ${tiers.map(tier).join('')}${garland}${baubles}${star}${gifts}</g></g>`;
+    }
+
+    // La nieve: copos que caen por toda la escena, con fase y velocidad fijas por copo.
+    function snowSVG(w, h, n) {
+        return `<g class="snow">${Array.from({ length: n }, (_, i) => {
+            const x = (i * 137 + 23) % w, r = 2 + (i % 3);
+            const dur = 9 + (i * 7) % 8, delay = -((i * 3.1) % dur);
+            return `<g transform="translate(${x} -20)"><circle class="flake" cx="0" cy="0" r="${r}" fill="var(--xmas-snow)" style="--fall:${h + 40}px;--sway:${i % 2 ? 18 : -18}px;animation-duration:${dur}s;animation-delay:${delay.toFixed(1)}s"/></g>`;
+        }).join('')}</g>`;
+    }
+
+    // Fuegos artificiales de Nochebuena: rayos que se abren y se apagan, uno tras otro.
+    function fireworksSVG(spots) {
+        return spots.map(([x, y], k) => {
+            const c = [XMAS_LIGHTS[2], XMAS_LIGHTS[0], XMAS_LIGHTS[1]][k % 3];
+            const rays = Array.from({ length: 12 }, (_, i) => {
+                const a = i * Math.PI / 6, c1 = Math.cos(a), s1 = Math.sin(a);
+                return `M${(c1 * 14).toFixed(1)} ${(s1 * 14).toFixed(1)} L${(c1 * 46).toFixed(1)} ${(s1 * 46).toFixed(1)}`;
+            }).join(' ');
+            return `<g transform="translate(${x} ${y})"><g class="firework" style="--fw-delay:${(k * 1.7).toFixed(1)}s">
+                <path d="${rays}" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round"/><circle r="5" fill="${c}"/></g></g>`;
+        }).join('');
     }
 
     function personSVG(f, pose, [x, y, s], i) {
@@ -149,6 +220,7 @@
     // El expulsado: detrás del cerco, con sombrero, bigote y maracas. Ningún
     // texto dice por qué: solo el gag y "FUA!!! No manchen :(".
     function mexicanSVG(f, L, k) {
+        if (xmas()) return mexicanXmasSVG(f, L, k);
         const { x, y, stop, end } = L.mex;
         return `<g transform="translate(${x} ${y})"><g class="mex" style="--mex-stop:${stop}px;--mex-end:${end}px;--mex-delay:${3 + k * 8}s"><g class="mex-body">
             <g transform="translate(-58 -40)"><g class="maraca l"><line x1="0" y1="0" x2="0" y2="-26" stroke="var(--scene-meat)" stroke-width="5"/><ellipse class="ink" cx="0" cy="-36" rx="12" ry="15" fill="var(--s3)"/></g></g>
@@ -161,6 +233,100 @@
             ${bubbleSVG(L.bubble)}
             <g transform="translate(-70 -126)"><g class="note"><path d="M7 22 V4 L18 1 V18" fill="none" stroke="var(--text)" stroke-width="2.5" stroke-linejoin="round"/>
                 <ellipse cx="5" cy="23" rx="5" ry="4" fill="var(--text)"/><ellipse cx="15" cy="19" rx="5" ry="4" fill="var(--text)"/></g></g>
+        </g></g></g>`;
+    }
+
+    // ---------- Franco en Navidad ----------
+    // El mismo de siempre (sombrero, bigote, maracas, "FUA!!! No manchen :(")
+    // pero de posada: asoma más alto por el cerco con sarape navideño, el
+    // sombrero con borde blanco, pompón de Papá Noel, nochebuena y lucecitas,
+    // la piñata de siete picos al hombro y, al irse, canta "Feliz Navidad".
+
+    const MX_S = 1.15;   // un poco más grande que los del asado: es el show
+    const note = (cls, x, y) => `<g transform="translate(${x} ${y})"><g class="${cls}"><path d="M7 22 V4 L18 1 V18" fill="none" stroke="var(--text)" stroke-width="2.5" stroke-linejoin="round"/>
+        <ellipse cx="5" cy="23" rx="5" ry="4" fill="var(--text)"/><ellipse cx="15" cy="19" rx="5" ry="4" fill="var(--text)"/></g></g>`;
+
+    // La nochebuena: flor mexicana de Navidad, ocho brácteas rojas y el centro amarillo.
+    function poinsettiaSVG(s = 1) {
+        const leaves = [30, 150].map(a => `<ellipse class="ink" cx="0" cy="-15" rx="6" ry="13" fill="var(--xmas-green)" stroke-width="1.5" transform="rotate(${a})"/>`).join('');
+        const petals = Array.from({ length: 8 }, (_, i) =>
+            `<ellipse class="ink" cx="0" cy="${i % 2 ? -10 : -13}" rx="${i % 2 ? 4.5 : 5.5}" ry="${i % 2 ? 10 : 13}" fill="${i % 2 ? '#b02a33' : 'var(--xmas-red)'}" stroke-width="1.5" transform="rotate(${i * 45})"/>`).join('');
+        return `<g transform="scale(${s})">${leaves}${petals}<circle cx="-2" cy="-1" r="2.4" fill="var(--gold)"/><circle cx="2.5" cy="0" r="2.4" fill="var(--gold)"/><circle cx="0" cy="3" r="2.4" fill="var(--gold)"/></g>`;
+    }
+
+    // La piñata de siete picos de las posadas: bola roja con picos de colores y tiritas.
+    function pinataSVG() {
+        const colors = ['var(--gold)', 'var(--xmas-green)', 'var(--scene-wave)', 'var(--xmas-snow)', 'var(--gold)', 'var(--xmas-green)', 'var(--negative)'];
+        const spikes = Array.from({ length: 7 }, (_, i) => {
+            const a = -90 + 180 / 7 + i * 360 / 7;
+            return `<g transform="rotate(${a.toFixed(1)})"><path class="ink" d="M18 -8 L48 0 L18 8 Z" fill="${colors[i]}" stroke-width="2"/>
+                <circle class="ink" cx="52" cy="0" r="5" fill="${colors[(i + 3) % 7]}" stroke-width="1.5"/></g>`;
+        }).join('');
+        // tiras de papel colgando de abajo
+        const ribbons = [[-12, 'var(--xmas-green)'], [0, 'var(--gold)'], [12, 'var(--scene-wave)']].map(([rx, c]) =>
+            `<path d="M${rx} 18 q-5 10 0 20 q5 10 0 20" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round"/>`).join('');
+        return `${ribbons}${spikes}<circle class="ink" r="22" fill="var(--xmas-red)"/>
+            <path d="M-20 -4 l6 -6 l6 6 l6 -6 l6 6 l6 -6 l6 6" fill="none" stroke="var(--gold)" stroke-width="3.5" stroke-linejoin="round"/>
+            <path d="M-19 8 h38" stroke="var(--xmas-snow)" stroke-width="3"/>`;
+    }
+
+    // El papel picado navideño colgado sobre el cerco, justo donde se para.
+    function picadoSVG(L) {
+        const cx = L.mex.x + L.mex.stop, y0 = L.fenceTop - 150, n = 7, w = 300;
+        const colors = ['var(--xmas-red)', 'var(--xmas-green)', 'var(--xmas-snow)', 'var(--gold)'];
+        const flags = Array.from({ length: n }, (_, i) => {
+            const t = i / (n - 1), fx = cx - w / 2 + t * w, fy = y0 + Math.sin(Math.PI * t) * 34;
+            return `<g transform="translate(${(fx - 14).toFixed(1)} ${fy.toFixed(1)})"><g class="picado-flag" style="--i:${i}"><use href="#mx-picado" width="28" height="34" style="color:${colors[i % 4]}"/></g></g>`;
+        }).join('');
+        return `<path d="M${cx - w / 2 - 20} ${y0 - 4} Q${cx} ${y0 + 64} ${cx + w / 2 + 20} ${y0 - 4}" fill="none" stroke="var(--muted)" stroke-width="2" opacity=".6"/>${flags}`;
+    }
+
+    function mexicanXmasSVG(f, L, k) {
+        const { x, y, stop, end } = L.mex;
+        const side = L.bubble.side, back = -side;   // la piñata, del lado contrario al globo
+        const font = 'Barlow Condensed, Arial Narrow, sans-serif';
+        const lights = Array.from({ length: 11 }, (_, i) => {
+            const a = Math.PI * (0.08 + 0.84 * i / 10);
+            return `<circle class="bulb" cx="${(Math.cos(a) * 70).toFixed(1)}" cy="${(-94 + Math.sin(a) * 14).toFixed(1)}" r="4.5" fill="${XMAS_LIGHTS[i % 4]}"/>`;
+        }).join('');
+        const arm = (s, cls, color) => `<path class="ink" d="M${s * 28} -16 Q${s * 74} -10 ${s * 90} -34" fill="none" stroke="${f.hue}" stroke-width="13"/>
+            <circle class="ink" cx="${s * 90}" cy="-36" r="7" fill="var(--scene-skin)" stroke-width="2"/>
+            <g transform="translate(${s * 90} -38)"><g class="maraca ${cls}"><line x1="0" y1="0" x2="0" y2="-26" stroke="var(--scene-meat)" stroke-width="5"/>
+                <ellipse class="ink" cx="0" cy="-36" rx="13" ry="16" fill="${color}"/>
+                <path d="M-8 -38 q8 5 16 0" fill="none" stroke="var(--xmas-snow)" stroke-width="2.5" opacity=".8"/>
+                <circle cx="0" cy="-53" r="4" fill="var(--gold)"/></g></g>`;
+        return `<g transform="translate(${x} ${y})"><g class="mex is-xmas" style="--mex-stop:${stop}px;--mex-end:${end}px;--mex-delay:${3 + k * 8}s"><g class="mex-body">
+            <g transform="scale(${MX_S})">
+            <path d="M${back * 22} -22 L${back * 112} -196" stroke="var(--scene-meat)" stroke-width="6" stroke-linecap="round"/>
+            <g transform="translate(${back * 112} -196)"><g class="pinata-swing"><line x1="0" y1="0" x2="0" y2="40" stroke="var(--muted)" stroke-width="2"/>
+                <g transform="translate(0 62)">${pinataSVG()}</g></g></g>
+            <defs><clipPath id="mx-torso${L.w}"><path d="M-36 80 V-4 Q-36 -28 -12 -30 H12 Q36 -28 36 -4 V80 Z"/></clipPath></defs>
+            <path class="ink" d="M-36 80 V-4 Q-36 -28 -12 -30 H12 Q36 -28 36 -4 V80 Z" fill="${f.hue}"/>
+            <g clip-path="url(#mx-torso${L.w})"><g transform="rotate(${side * -38})">
+                <rect x="-80" y="-14" width="160" height="34" fill="var(--xmas-red)"/>
+                <rect x="-80" y="-8" width="160" height="5" fill="var(--xmas-snow)"/><rect x="-80" y="4" width="160" height="6" fill="var(--xmas-green)"/>
+                <rect x="-80" y="14" width="160" height="3" fill="var(--gold)"/></g></g>
+            ${arm(-1, 'l', 'var(--xmas-green)')}${arm(1, 'r', 'var(--xmas-red)')}
+            ${headSVG(f, 0, -70, 38)}
+            <path class="ink" d="M-24 -50 q12 -11 24 -2 q12 -9 24 2 q-6 11 -24 5 q-18 6 -24 -5z" fill="var(--scene-ink)" stroke-width="2"/>
+            <g transform="translate(0 -12)"><g class="hat">
+                <ellipse class="ink" cx="0" cy="-92" rx="78" ry="16" fill="var(--xmas-snow)"/>
+                <ellipse cx="0" cy="-93" rx="68" ry="12" fill="var(--scene-straw)"/>
+                <path d="M-46 -98 q46 -12 92 0" fill="none" stroke="var(--xmas-snow)" stroke-width="5" stroke-linecap="round" opacity=".9"/>
+                <path class="ink" d="M-27 -96 q4 -46 27 -48 q23 2 27 48z" fill="var(--scene-straw)"/>
+                <path d="M-27 -108 q27 6 54 0 l-1 -10 q-26 5 -52 0z" fill="var(--xmas-red)"/>
+                <path d="M-24 -112 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4" fill="none" stroke="var(--xmas-green)" stroke-width="3"/>
+                <path class="ink" d="M-7 -142 Q6 -168 30 -160 Q18 -152 9 -141 Z" fill="var(--xmas-red)" stroke-width="2"/>
+                <circle class="ink pompom" cx="31" cy="-159" r="8" fill="var(--xmas-snow)" stroke-width="2"/>
+                <g transform="translate(${side * -15} -111)">${poinsettiaSVG(0.9)}</g>
+                ${lights}</g></g>
+            </g>
+            <g transform="translate(0 -40)">${bubbleSVG(L.bubble)}</g>
+            <g transform="translate(${side * 82} -216)"><g class="sing">
+                <text text-anchor="middle" font-family="${font}" font-weight="700" font-size="30" fill="var(--text)" stroke="var(--scene-ink)" stroke-width="6" paint-order="stroke">♪ Feliz Navidad ♪</text></g></g>
+            <g transform="translate(${side * 82} -184)"><g class="sing sing-2">
+                <text text-anchor="middle" font-family="${font}" font-weight="700" font-size="22" fill="var(--gold)" stroke="var(--scene-ink)" stroke-width="6" paint-order="stroke">próspero año y felicidad</text></g></g>
+            ${note('note', back * 80, -150)}${note('note note-2', back * 40, -176)}
         </g></g></g>`;
     }
 
@@ -188,7 +354,8 @@
             const t = i / (n - 1);
             const bx = b0[0] + (b1[0] - b0[0]) * t;
             const by = b0[1] + (b1[1] - b0[1]) * t + Math.sin(Math.PI * t) * 60;
-            return `<circle class="bulb" cx="${bx.toFixed(1)}" cy="${(by + 8).toFixed(1)}" r="6" fill="var(--pill-ember-ink)"/>`;
+            const fill = xmas() ? XMAS_LIGHTS[i % XMAS_LIGHTS.length] : 'var(--pill-ember-ink)';
+            return `<circle class="bulb" cx="${bx.toFixed(1)}" cy="${(by + 8).toFixed(1)}" r="6" fill="${fill}"/>`;
         }).join('');
         const wire = `<path d="M${b0[0]} ${b0[1]} Q${(b0[0] + b1[0]) / 2} ${(b0[1] + b1[1]) / 2 + 120} ${b1[0]} ${b1[1]}" fill="none" stroke="var(--nested)" stroke-width="2"/>`;
         const fence = `<rect x="0" y="${L.fenceTop}" width="${L.w}" height="22" rx="11" fill="var(--raised)"/>
@@ -230,10 +397,14 @@
         const moon = L.moon
             ? `<circle cx="${L.moon[0]}" cy="${L.moon[1]}" r="${L.moon[2]}" fill="var(--nested)"/><circle cx="${L.moon[0] + 14}" cy="${L.moon[1] - 8}" r="${L.moon[2]}" fill="var(--ground)"/>`
             : '';
-        return `<rect width="100%" height="100%" fill="var(--ground)"/>${moon}${stars}${wire}<g>${bulbs}</g>
-            ${outs.map((f, k) => mexicanSVG(f, L, k)).join('')}${fence}
+        const x = xmas();
+        const H = L.w === 1600 ? 900 : 1100;
+        const tree = x ? treeSVG(L.tree) : '';
+        return `<rect width="100%" height="100%" fill="var(--ground)"/>${moon}${stars}${x ? fireworksSVG(L.fireworks) : ''}${wire}<g>${bulbs}</g>
+            ${L.tree.front ? '' : tree}
+            ${x && outs.length ? picadoSVG(L) : ''}${outs.map((f, k) => mexicanSVG(f, L, k)).join('')}${fence}
             <rect x="0" y="${L.grassTop}" width="${L.w}" height="2000" fill="var(--scene-grass)"/>
-            ${pool}${grill}${people.join('')}${ball}`;
+            ${pool}${grill}${L.tree.front ? tree : ''}${people.join('')}${ball}${x ? snowSVG(L.w, H, L.w === 1600 ? 46 : 34) : ''}`;
     }
 
     // Las caras llegan en orden de antigüedad, con su color de siempre
@@ -391,7 +562,16 @@
             const big = rnd() > 0.85;
             stars.push(`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${big ? 2.4 : 1.5}" fill="var(--faint)" opacity="${big ? 0.8 : 0.5}"/>`);
         }
-        sky.innerHTML = `${stars.join('')}<circle cx="1380" cy="150" r="56" fill="var(--nested)"/><circle cx="1400" cy="138" r="56" fill="var(--ground)"/>`;
+        let extra = '';
+        if (xmas()) {
+            // una guirnalda de luces de punta a punta y la nieve
+            const lights = Array.from({ length: 25 }, (_, i) => {
+                const t = i / 24, lx = t * 1600, ly = 26 + Math.sin(Math.PI * t) * 70;
+                return `<circle class="bulb" cx="${lx.toFixed(0)}" cy="${(ly + 8).toFixed(0)}" r="7" fill="${XMAS_LIGHTS[i % 4]}"/>`;
+            }).join('');
+            extra = `<path d="M0 26 Q800 166 1600 26" fill="none" stroke="var(--nested)" stroke-width="2"/>${lights}${snowSVG(1600, 900, 50)}`;
+        }
+        sky.innerHTML = `${stars.join('')}<circle cx="1380" cy="150" r="56" fill="var(--nested)"/><circle cx="1400" cy="138" r="56" fill="var(--ground)"/>${extra}`;
     }
 
     // ===================================

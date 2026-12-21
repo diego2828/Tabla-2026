@@ -1,0 +1,198 @@
+/* ===================================================================
+   NAVIDAD: del 1 de diciembre al 15 de enero, todos los años
+   La clase is-xmas la pone el <head> de index.html según la fecha.
+   Fuera de esas fechas nada de esto existe. Colores derivados de los
+   tokens de styles.css (--s6, --negative, --gold); el resto de la
+   estética no cambia: fondo negro, la brasa sigue siendo del último.
+   =================================================================== */
+
+:root {
+    --xmas-red: #d8343f;     /* entre --negative y --ember, más navideño */
+    --xmas-green: #2e9e44;   /* var(--s6) */
+    --xmas-pine: #17532c;    /* color-mix(in srgb, var(--s6) 55%, var(--ground)) */
+    --xmas-snow: #f4f4f4;    /* casi var(--text), para que el blanco del globo siga mandando */
+}
+
+/* ---------- la escena del asado y el login ---------- */
+
+.landing .santa .pompom,
+.landing .tree-star,
+.landing .bauble,
+.landing .flake,
+.landing .firework,
+.landing .sing {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+}
+
+.landing .firework,
+.landing .sing {
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .landing .flake { animation: xm-fall 12s linear infinite; }
+    .landing .tree-star { animation: xm-star 2.4s ease-in-out infinite alternate; }
+    .landing .bauble { animation: lp-twinkle 1.8s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -0.37s); }
+    .landing .firework { animation: xm-burst 5.1s var(--ease-out) var(--fw-delay, 0s) infinite; }
+    .landing .person .santa .pompom { animation: xm-pompom 1.6s ease-in-out infinite alternate; }
+    /* Franco se va cantando, después del "FUA!!! No manchen :(" */
+    .landing .mex .sing { animation: xm-sing 16s ease-out var(--mex-delay, 3s) infinite both; }
+}
+
+/* sin movimiento: el arbolito y la nieve quietos; los fuegos, un estallido fijo */
+@media (prefers-reduced-motion: reduce) {
+    .landing .firework { opacity: 0.8; }
+}
+
+@keyframes xm-fall {
+    from { transform: translate(0, 0); }
+    50% { transform: translate(var(--sway), calc(var(--fall) * 0.5)); }
+    to { transform: translate(0, var(--fall)); }
+}
+@keyframes xm-star { from { transform: scale(0.92) rotate(-6deg); } to { transform: scale(1.1) rotate(6deg); } }
+@keyframes xm-pompom { from { transform: translateY(0); } to { transform: translateY(4px); } }
+@keyframes xm-burst {
+    0%, 4% { opacity: 0; transform: scale(0.2); }
+    12% { opacity: 1; transform: scale(1); }
+    30%, 100% { opacity: 0; transform: scale(1.25); }
+}
+/* mismo reloj de 16 s que lp-bubble: el globo se va al 55 %, el canto entra después */
+@keyframes xm-sing {
+    0%, 55% { opacity: 0; transform: translate(0, 10px) scale(0.8); }
+    60%, 74% { opacity: 1; transform: translate(0, 0) scale(1); }
+    80%, 100% { opacity: 0; transform: translate(0, -24px) scale(1); }
+}
+
+/* ---------- toda la app ---------- */
+
+/* la topbar con una tira de lucecitas que corren por el borde de abajo */
+html.is-xmas .topbar::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -5px;
+    height: 8px;
+    pointer-events: none;
+    background:
+        radial-gradient(circle 3.5px at 12px 4px, var(--xmas-red) 96%, transparent),
+        radial-gradient(circle 3.5px at 36px 4px, var(--xmas-green) 96%, transparent),
+        radial-gradient(circle 3.5px at 60px 4px, var(--gold) 96%, transparent),
+        radial-gradient(circle 3.5px at 84px 4px, var(--scene-wave) 96%, transparent);
+    background-size: 96px 8px;
+    background-repeat: repeat-x;
+    opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    html.is-xmas .topbar::after { animation: xm-chase 2.4s steps(4) infinite; }
+}
+
+@keyframes xm-chase { to { background-position: 96px 0; } }
+
+/* el nombre del sitio con una ramita de acebo */
+html.is-xmas .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+html.is-xmas .wordmark::before {
+    content: "";
+    flex: none;
+    width: 22px;
+    height: 16px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-26 -18 52 30'%3E%3Cpath d='M0 0 q-10 -10 -24 -6 q4 -4 2 -9 q8 3 12 0 q2 6 10 15z' fill='%232e9e44'/%3E%3Cpath d='M0 0 q10 -10 24 -6 q-4 -4 -2 -9 q-8 3 -12 0 q-2 6 -10 15z' fill='%232e9e44'/%3E%3Ccircle cx='-4' cy='-2' r='4.5' fill='%23d8343f'/%3E%3Ccircle cx='4' cy='-3' r='4.5' fill='%23d8343f'/%3E%3Ccircle cx='0' cy='3' r='4.5' fill='%23d8343f'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* el pie: felices fiestas */
+html.is-xmas #footerDates::after {
+    content: " · Felices fiestas";
+}
+
+/* la nieve de la app: pocos copos, por encima del contenido y debajo de la topbar y los modales */
+.xmas-snow {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.xmas-snow i {
+    position: absolute;
+    top: -12px;
+    left: var(--x);
+    width: var(--s);
+    height: var(--s);
+    border-radius: 50%;
+    background: var(--xmas-snow);
+    opacity: 0.35;
+}
+
+body.is-gated .xmas-snow,
+body.is-home .xmas-snow {
+    display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .xmas-snow i { animation: xm-snow var(--d) linear var(--delay) infinite; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .xmas-snow { display: none; }
+}
+
+@keyframes xm-snow {
+    from { transform: translate(0, 0); }
+    50% { transform: translate(var(--sway), 52vh); }
+    to { transform: translate(0, 105vh); }
+}
+
+/* en el login la nieve va más tenue: no compite con el campo de la clave */
+.landing.signin .flake {
+    opacity: 0.55;
+}
+
+/* ---------- Franco en Navidad ---------- */
+
+.landing .pinata-swing,
+.landing .picado-flag {
+    transform-box: fill-box;
+    transform-origin: 50% 0;
+}
+
+.landing .mex .sing-2 {
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    /* asoma más alto (sarape y piñata), así que se esconde más abajo del pasto */
+    .landing .mex.is-xmas .mex-body { animation-name: xm-mex-pop; }
+    .landing .mex .pinata-swing { animation: xm-pinata 1.1s ease-in-out infinite alternate; }
+    .landing .mex .pompom { animation: xm-pompom 0.5s ease-in-out infinite alternate; }
+    .landing .mex .sing-2 { animation-name: xm-sing-2; }
+    .landing .mex .note-2 { animation-delay: calc(var(--mex-delay, 3s) + 0.5s); }
+    .landing .picado-flag { animation: xm-flag 2.2s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -0.3s); }
+}
+
+/* sin movimiento: Franco asomado y quieto, con todo puesto */
+@media (prefers-reduced-motion: reduce) {
+    .landing .mex .sing,
+    .landing .mex .sing-2 { opacity: 0; }
+}
+
+@keyframes xm-mex-pop {
+    0% { transform: translateY(310px); }
+    10%, 82% { transform: translateY(0); }
+    92%, 100% { transform: translateY(310px); }
+}
+@keyframes xm-pinata { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+@keyframes xm-flag { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+/* la segunda línea de la canción entra un poco después de la primera */
+@keyframes xm-sing-2 {
+    0%, 62% { opacity: 0; transform: translate(0, 10px) scale(0.8); }
+    66%, 76% { opacity: 1; transform: translate(0, 0) scale(1); }
+    81%, 100% { opacity: 0; transform: translate(0, -20px) scale(1); }
+}
